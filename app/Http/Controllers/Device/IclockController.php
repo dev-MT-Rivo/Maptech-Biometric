@@ -199,8 +199,11 @@ class IclockController extends Controller
 
             $pin       = trim($parts[0]);
             $timeStr   = trim($parts[1]);
-            $statusIndex = count($parts) >= 4 ? 3 : 2;
-            $status = (int) ($parts[$statusIndex] ?? 0); // 0=check-in, 1=check-out
+            $status = trim($parts[2] ?? '0');
+            if (count($parts) >= 4 && ! in_array($status, ['0', '1'], true)) {
+                $status = trim($parts[3]);
+            }
+            $status = (int) $status; // 0=check-in, 1=check-out
 
             if ($pin === '' || $timeStr === '') {
                 continue;
@@ -222,15 +225,19 @@ class IclockController extends Controller
             $time    = $ts->format('H:i:s');
             $statusForCheckIn = Attendance::statusForCheckIn($time);
 
-            if ($status !== 1) {
-                $attendanceService->detachMisdatedCheckout($employee, $device->name, $ts);
-            }
-
             $attendance = Attendance::query()
                 ->where('employee_id', $employee->id)
                 ->whereDate('attendance_date', $date)
                 ->where('source', $device->name)
                 ->first();
+
+            $isMorningCheckIn = $status === 1
+                && ZktecoAttendanceService::isMorningCheckInTime($time);
+            $isCheckout = $status === 1 && ! $isMorningCheckIn;
+
+            if (! $isCheckout) {
+                $attendanceService->detachMisdatedCheckout($employee, $device->name, $ts);
+            }
 
             if (! $attendance) {
                 $attendance = new Attendance([
@@ -239,9 +246,17 @@ class IclockController extends Controller
                 ]);
             }
 
+            if (
+                $isMorningCheckIn
+                && $attendance->check_out_time
+                && $attendance->check_out_time < '13:00:00'
+            ) {
+                $attendance->check_out_time = null;
+                $attendance->check_out_date = null;
+            }
+
             if (! $attendance->exists) {
-                // Option 2: Check if first scan is checkout (status=1), mark it correctly
-                if ($status === 1) {
+                if ($isCheckout) {
                     // First scan is checkout - mark as checkout instead of check-in
                     $attendance->check_in_time  = null;
                     $attendance->check_out_time = $time;
@@ -254,7 +269,7 @@ class IclockController extends Controller
                     $attendance->status         = $statusForCheckIn;
                 }
             } else {
-                if ($status === 1) {
+                if ($isCheckout) {
                     if (empty($attendance->check_out_time) || $time > $attendance->check_out_time) {
                         $attendance->check_out_time = $time;
                     }
@@ -269,9 +284,10 @@ class IclockController extends Controller
             }
 
             $attendance->source = $device->name;
-            if ($status === 1) {
+            if ($isCheckout) {
                 $attendance->check_out_date = $date;
             }
+            $attendance->clearAutoOvertimeIfCheckoutDoesNotQualify();
             if (! in_array($attendance->status, ['Absent', 'Leave', 'Overtime'], true) && $attendance->check_in_time) {
                 $attendance->status = Attendance::statusForTimes(
                     $attendance->check_in_time,
@@ -311,7 +327,7 @@ class IclockController extends Controller
                     throw $exception;
                 }
 
-                if ($status === 1) {
+                if ($isCheckout) {
                     if (empty($attendance->check_out_time) || $time > $attendance->check_out_time) {
                         $attendance->check_out_time = $time;
                     }
@@ -320,9 +336,10 @@ class IclockController extends Controller
                 }
 
                 $attendance->source = $device->name;
-                if ($status === 1) {
+                if ($isCheckout) {
                     $attendance->check_out_date = $date;
                 }
+                $attendance->clearAutoOvertimeIfCheckoutDoesNotQualify();
                 if (! in_array($attendance->status, ['Absent', 'Leave', 'Overtime'], true) && $attendance->check_in_time) {
                     $attendance->status = Attendance::statusForTimes(
                         $attendance->check_in_time,

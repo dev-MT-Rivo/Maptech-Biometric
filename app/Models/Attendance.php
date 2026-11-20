@@ -48,12 +48,35 @@ class Attendance extends Model
         }
 
         try {
-            $time = Carbon::parse($checkOutTime)->format('H:i:s');
+            $time = Carbon::parse($checkOutTime)->format('H:i:s.u');
         } catch (\Throwable) {
             return false;
         }
 
-        return $time >= '17:01:00' && $time <= '23:59:59';
+        return $time > '18:00:00.000000';
+    }
+
+    public function clearAutoOvertimeIfCheckoutDoesNotQualify(): bool
+    {
+        if (
+            $this->status !== 'Overtime'
+            || $this->overtime_reason !== 'Auto-detected from checkout time.'
+            || ! in_array($this->overtime_approval_status, [null, 'Pending'], true)
+            || self::isOvertimeCheckout($this->check_out_time)
+        ) {
+            return false;
+        }
+
+        $this->status = self::statusForTimes(
+            $this->check_in_time,
+            $this->check_out_time,
+            $this->attendance_date?->toDateString(),
+            $this->check_out_date?->toDateString()
+        );
+        $this->overtime_approval_status = null;
+        $this->overtime_reason = null;
+
+        return true;
     }
 
     public static function isHalfDayCheckIn(?string $checkInTime): bool

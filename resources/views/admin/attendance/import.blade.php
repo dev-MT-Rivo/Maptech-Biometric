@@ -81,20 +81,20 @@
                             @error('file')<div class="invalid-feedback">{{ $message }}</div>@enderror
                         </div>
                         <div class="mb-3">
-                            <label for="device_id" class="form-label">Attendance source</label>
+                            <label for="device_id" class="form-label">Prefer device match</label>
                             <select id="device_id" name="device_id" class="form-select @error('device_id') is-invalid @enderror">
-                                <option value="">DAT Import</option>
+                                <option value="">Any registered device</option>
                                 @foreach($devices as $device)
                                 <option value="{{ $device->id }}" @selected(old('device_id') == $device->id)>{{ $device->name }}</option>
                                 @endforeach
                             </select>
-                            <div class="form-text">Choose the registered device to merge with its attendance history, or leave as DAT Import.</div>
+                            <div class="form-text">Choose a device to match its same-day records first, or leave unselected to match any device. Imported punches are labeled DAT Import.</div>
                             @error('device_id')<div class="invalid-feedback">{{ $message }}</div>@enderror
                         </div>
                         <div class="attendance-import-format">
                             <div class="small fw-semibold mb-2">Expected row format</div>
-                            <code>PIN&nbsp;&nbsp;&nbsp;&nbsp;DateTime&nbsp;&nbsp;&nbsp;&nbsp;Verify&nbsp;&nbsp;&nbsp;&nbsp;Status&nbsp;&nbsp;&nbsp;&nbsp;WorkCode</code>
-                            <div class="text-muted small mt-2">For full ZKTeco rows, status is the fourth column: 0 = check-in and 1 = check-out. Short rows may omit the verify column.</div>
+                            <code>PIN&nbsp;&nbsp;&nbsp;&nbsp;DateTime&nbsp;&nbsp;&nbsp;&nbsp;Status&nbsp;&nbsp;&nbsp;&nbsp;Verify&nbsp;&nbsp;&nbsp;&nbsp;WorkCode</code>
+                            <div class="text-muted small mt-2">The importer detects Status before or after Verify. Status 0 = check-in and 1 = check-out.</div>
                         </div>
                     </div>
                     <div class="attendance-import-footer">

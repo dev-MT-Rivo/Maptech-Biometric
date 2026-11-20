@@ -197,6 +197,7 @@ There are three attendance views:
 - filter by date
 - view each employee shift's check-in and check-out dates and times
 - add a separate manual attendance record for each shift
+- use “Fill missing time” on a record to enter or correct its check-in or check-out without creating another record (Super Admin)
 - enter check-in and check-out times to second precision
 - check-ins after 8:15 AM are automatically marked Late; same-day check-outs before 4:00 PM are marked Undertime
 - set a later check-out date for overnight shifts; leave it blank for same-day check-out
@@ -205,6 +206,7 @@ There are three attendance views:
 - filter by date range
 - optional filter by employee
 - view each shift as a separate row, including overnight check-out dates
+- use “Fill missing time” on a record to enter a missing check-in or check-out without changing an existing punch
 - view totals for Present, Late, Overtime, and Others
 - paginate through records
 

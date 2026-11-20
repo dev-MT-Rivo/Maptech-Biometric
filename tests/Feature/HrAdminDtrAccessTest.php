@@ -42,6 +42,131 @@ class HrAdminDtrAccessTest extends TestCase
             ->assertDontSee('Roles');
     }
 
+    public function test_hr_admin_can_fill_missing_punches_without_overwriting_existing_times(): void
+    {
+        $role = Role::create([
+            'name' => 'HR Admin',
+            'permissions' => [],
+        ]);
+        $user = User::factory()->create(['role_id' => $role->id]);
+        $employee = Employee::create([
+            'user_id' => User::factory()->create()->id,
+            'employee_id' => 'EMP-HR-FILL-PUNCH',
+            'first_name' => 'Punch',
+            'last_name' => 'Employee',
+            'email' => 'hr-fill-punch@example.test',
+            'joining_date' => '2026-01-01',
+        ]);
+        $attendance = Attendance::create([
+            'employee_id' => $employee->id,
+            'attendance_date' => '2026-10-09',
+            'check_in_time' => '08:00:00',
+            'status' => 'Present',
+            'source' => 'ZKTeco',
+        ]);
+        $filters = [
+            'date_from' => '2026-10-09',
+            'date_to' => '2026-10-09',
+            'employee_id' => $employee->id,
+        ];
+
+        $this->actingAs($user)
+            ->get(route('admin.attendance.hr-admin', $filters))
+            ->assertOk()
+            ->assertSee('aria-label="Fill missing time"', false)
+            ->assertDontSee('Fill missing time</a>', false);
+
+        $this->actingAs($user)
+            ->get(route('admin.attendance.fill-missing', ['attendance' => $attendance] + $filters))
+            ->assertOk()
+            ->assertSee('already recorded')
+            ->assertSee('Check Out');
+
+        $this->actingAs($user)
+            ->post(route('admin.attendance.fill-missing.store', $attendance), $filters + [
+                'check_in_time' => '09:00:00',
+                'check_out_time' => '17:00:00',
+            ])
+            ->assertSessionHasErrors('check_in_time');
+
+        $this->assertDatabaseHas('attendances', [
+            'id' => $attendance->id,
+            'check_in_time' => '08:00:00',
+            'check_out_time' => null,
+            'source' => 'ZKTeco',
+        ]);
+
+        $this->actingAs($user)
+            ->post(route('admin.attendance.fill-missing.store', $attendance), $filters + [
+                'check_out_time' => '15:59:59',
+            ])
+            ->assertRedirect(route('admin.attendance.hr-admin', $filters))
+            ->assertSessionHas('success', 'Missing attendance time saved.');
+
+        $this->assertDatabaseCount('attendances', 1);
+        $this->assertDatabaseHas('attendances', [
+            'id' => $attendance->id,
+            'check_in_time' => '08:00:00',
+            'check_out_time' => '15:59:59',
+            'check_out_date' => '2026-10-09 00:00:00',
+            'status' => 'Undertime',
+            'source' => 'Manual',
+        ]);
+    }
+
+    public function test_hr_admin_can_choose_supported_attendance_page_sizes(): void
+    {
+        $role = Role::create([
+            'name' => 'HR Admin',
+            'permissions' => [],
+        ]);
+        $user = User::factory()->create(['role_id' => $role->id]);
+        $employee = Employee::create([
+            'user_id' => User::factory()->create()->id,
+            'employee_id' => 'EMP-PAGE-SIZE',
+            'first_name' => 'Page',
+            'last_name' => 'Size',
+            'email' => 'page-size@example.test',
+            'joining_date' => '2026-01-01',
+        ]);
+
+        for ($day = 1; $day <= 21; $day++) {
+            Attendance::create([
+                'employee_id' => $employee->id,
+                'attendance_date' => sprintf('2026-10-%02d', $day),
+                'check_in_time' => '08:00:00',
+                'check_out_time' => '16:00:00',
+                'status' => 'Present',
+                'source' => 'Test',
+            ]);
+        }
+
+        $filters = [
+            'date_from' => '2026-10-01',
+            'date_to' => '2026-10-21',
+            'employee_id' => $employee->id,
+        ];
+
+        foreach ([10 => 10, 20 => 20, 50 => 21, 100 => 21] as $pageSize => $expectedCount) {
+            $response = $this->actingAs($user)
+                ->get(route('admin.attendance.hr-admin', $filters + ['per_page' => $pageSize]))
+                ->assertOk()
+                ->assertSee('name="per_page"', false)
+                ->assertSee('value="'.$pageSize.'" selected', false);
+
+            $paginator = $response->viewData('attendances');
+            $this->assertSame($pageSize, $paginator->perPage());
+            $this->assertCount($expectedCount, $paginator->items());
+            if ($pageSize === 10) {
+                $response->assertSee('per_page=10', false);
+            }
+        }
+
+        $this->actingAs($user)
+            ->get(route('admin.attendance.hr-admin', $filters + ['per_page' => 25]))
+            ->assertStatus(422);
+    }
+
     public function test_opening_hr_admin_dtr_queues_recent_attendance_replay_for_push_devices(): void
     {
         Carbon::setTestNow('2026-10-05 13:20:00');
@@ -78,6 +203,58 @@ class HrAdminDtrAccessTest extends TestCase
                 ->assertOk()
                 ->assertSee('StartTime=2026-09-28 00:00:00', false)
                 ->assertSee('EndTime=2026-10-05 23:59:59', false);
+        } finally {
+            Cache::forget($replayKey);
+            Cache::forget($throttleKey);
+            Carbon::setTestNow();
+        }
+    }
+
+    public function test_opening_receipt_queues_replay_for_the_selected_date_range(): void
+    {
+        Carbon::setTestNow('2026-11-12 18:00:00');
+        $serialNumber = 'RECEIPT-REPLAY-DEVICE';
+        $replayKey = "zkteco.attlog-replay.{$serialNumber}";
+        $throttleKey = "zkteco.attlog-auto-refresh.{$serialNumber}";
+        Cache::forget($replayKey);
+        Cache::forget($throttleKey);
+        Cache::put($replayKey, [
+            'from' => '2026-11-05',
+            'to' => '2026-11-12',
+        ], now()->addDay());
+        Cache::put($throttleKey, true, now()->addMinutes(10));
+
+        try {
+            BiometricDevice::create([
+                'name' => 'Test push device',
+                'serial_number' => $serialNumber,
+                'sync_mode' => 'push',
+                'is_active' => true,
+            ]);
+
+            $role = Role::create([
+                'name' => 'HR Admin',
+                'permissions' => [],
+            ]);
+            $user = User::factory()->create(['role_id' => $role->id]);
+
+            $this->actingAs($user)
+                ->get(route('admin.attendance.receipt', [
+                    'scope' => 'all',
+                    'date_from' => '2026-11-01',
+                    'date_to' => '2026-11-12',
+                ]))
+                ->assertOk();
+
+            $this->assertSame([
+                'from' => '2026-11-01',
+                'to' => '2026-11-12',
+            ], Cache::get($replayKey));
+
+            $this->get('/iclock/getrequest?SN='.$serialNumber)
+                ->assertOk()
+                ->assertSee('StartTime=2026-11-01 00:00:00', false)
+                ->assertSee('EndTime=2026-11-12 23:59:59', false);
         } finally {
             Cache::forget($replayKey);
             Cache::forget($throttleKey);

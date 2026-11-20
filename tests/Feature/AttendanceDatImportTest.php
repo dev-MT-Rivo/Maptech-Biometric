@@ -50,7 +50,7 @@ class AttendanceDatImportTest extends TestCase
             ]);
 
         $attendance = Attendance::where('employee_id', $employee->id)->firstOrFail();
-        $this->assertSame('Main Office Terminal', $attendance->source);
+        $this->assertSame('DAT Import', $attendance->source);
         $this->assertSame('08:00:00', $attendance->check_in_time);
         $this->assertSame('15:30:00', $attendance->check_out_time);
         $this->assertSame('Undertime', $attendance->status);
@@ -68,7 +68,7 @@ class AttendanceDatImportTest extends TestCase
         $this->assertDatabaseCount('attendances', 1);
         $this->assertDatabaseHas('attendances', [
             'employee_id' => $employee->id,
-            'source' => 'Main Office Terminal',
+            'source' => 'DAT Import',
             'check_in_time' => '07:55:00',
             'check_out_time' => '15:30:00',
         ]);
@@ -86,6 +86,151 @@ class AttendanceDatImportTest extends TestCase
         $this->actingAs($hrAdmin)
             ->post(route('admin.attendance.import.store'))
             ->assertForbidden();
+    }
+
+    public function test_import_recognizes_status_before_verify_rows(): void
+    {
+        $admin = $this->createSuperAdmin();
+        $employee = $this->createEmployee();
+
+        $this->actingAs($admin)
+            ->post(route('admin.attendance.import.store'), [
+                'file' => UploadedFile::fake()->createWithContent('attendance.dat', implode("\r\n", [
+                    "1001\t2026-11-09 08:00:00\t0\t1\t0\t0",
+                    "1001\t2026-11-09 17:00:00\t1\t1\t0\t0",
+                ])),
+            ])
+            ->assertRedirect(route('admin.attendance.import'));
+
+        $this->assertDatabaseCount('attendances', 1);
+        $this->assertDatabaseHas('attendances', [
+            'employee_id' => $employee->id,
+            'attendance_date' => '2026-11-09 00:00:00',
+            'check_in_time' => '08:00:00',
+            'check_out_time' => '17:00:00',
+            'source' => 'DAT Import',
+        ]);
+    }
+
+    public function test_import_reuses_reconciled_absence_and_keeps_first_check_in_and_last_checkout(): void
+    {
+        $admin = $this->createSuperAdmin();
+        $employee = $this->createEmployee();
+        $device = BiometricDevice::create([
+            'name' => 'Main Office Terminal',
+            'serial_number' => 'DAT-ABSENCE-DEVICE',
+        ]);
+        $absence = Attendance::create([
+            'employee_id' => $employee->id,
+            'attendance_date' => '2026-11-09',
+            'check_in_time' => null,
+            'check_out_time' => null,
+            'status' => 'Absent',
+            'source' => 'Attendance Reconciliation',
+        ]);
+
+        $this->actingAs($admin)
+            ->post(route('admin.attendance.import.store'), [
+                'file' => UploadedFile::fake()->createWithContent('attendance.dat', implode("\r\n", [
+                    "1001\t2026-11-09 08:10:00\t24\t0\t1\t0",
+                    "1001\t2026-11-09 08:00:00\t24\t0\t1\t0",
+                    "1001\t2026-11-09 15:00:00\t24\t1\t1\t0",
+                    "1001\t2026-11-09 15:30:00\t24\t1\t1\t0",
+                ])),
+                'device_id' => $device->id,
+            ])
+            ->assertRedirect(route('admin.attendance.import'));
+
+        $this->assertDatabaseCount('attendances', 1);
+        $this->assertDatabaseHas('attendances', [
+            'id' => $absence->id,
+            'employee_id' => $employee->id,
+            'attendance_date' => '2026-11-09 00:00:00',
+            'check_in_time' => '08:00:00',
+            'check_out_time' => '15:30:00',
+            'source' => 'DAT Import',
+        ]);
+
+        $response = $this->actingAs($admin)
+            ->get(route('admin.attendance.hr-admin', [
+                'date_from' => '2026-11-09',
+                'date_to' => '2026-11-09',
+            ]))
+            ->assertOk()
+            ->assertSee('08:00:00 AM')
+            ->assertSee('03:30:00 PM');
+
+        $this->assertSame(1, substr_count($response->getContent(), 'id="attendance-'.$absence->id.'"'));
+    }
+
+    public function test_dat_import_and_zkteco_punches_merge_into_one_dtr_row_in_either_order(): void
+    {
+        $admin = $this->createSuperAdmin();
+        $employee = $this->createEmployee();
+        $device = BiometricDevice::create([
+            'name' => 'Main Office Terminal',
+            'serial_number' => 'DAT-ZK-MERGE-DEVICE',
+        ]);
+        $zktecoAttendance = Attendance::create([
+            'employee_id' => $employee->id,
+            'attendance_date' => '2026-11-09',
+            'check_in_time' => '08:05:00',
+            'check_out_time' => '16:00:00',
+            'status' => 'Present',
+            'source' => $device->name,
+        ]);
+        $datAttendance = Attendance::create([
+            'employee_id' => $employee->id,
+            'attendance_date' => '2026-11-10',
+            'check_in_time' => '08:10:00',
+            'check_out_time' => '17:00:00',
+            'status' => 'Present',
+            'source' => 'DAT Import',
+        ]);
+
+        $this->actingAs($admin)
+            ->post(route('admin.attendance.import.store'), [
+                'file' => UploadedFile::fake()->createWithContent('attendance.dat', implode("\r\n", [
+                    "1001\t2026-11-09 08:00:00\t24\t0\t1\t0",
+                ])),
+            ])
+            ->assertRedirect(route('admin.attendance.import'));
+
+        app(\App\Services\ZktecoAttendanceService::class)->processLogs($device, [
+            [
+                'biometric_id' => '1001',
+                'timestamp' => '2026-11-10 08:05:00',
+                'status' => 0,
+            ],
+        ]);
+
+        $this->assertDatabaseCount('attendances', 2);
+        $this->assertDatabaseHas('attendances', [
+            'id' => $zktecoAttendance->id,
+            'check_in_time' => '08:00:00',
+            'check_out_time' => '16:00:00',
+            'source' => 'DAT Import and '.$device->name,
+        ]);
+        $this->assertDatabaseHas('attendances', [
+            'id' => $datAttendance->id,
+            'check_in_time' => '08:05:00',
+            'check_out_time' => '17:00:00',
+            'source' => $device->name.' and DAT Import',
+        ]);
+
+        $response = $this->actingAs($admin)
+            ->get(route('admin.attendance.hr-admin', [
+                'date_from' => '2026-11-09',
+                'date_to' => '2026-11-10',
+            ]))
+            ->assertOk()
+            ->assertSee('04:00:00 PM')
+            ->assertSee('05:00:00 PM')
+            ->assertSee('DAT Import and '.$device->name)
+            ->assertSee($device->name.' and DAT Import');
+
+        $this->assertSame(1, substr_count($response->getContent(), 'id="attendance-'.$zktecoAttendance->id.'"'));
+        $this->assertSame(1, substr_count($response->getContent(), 'id="attendance-'.$datAttendance->id.'"'));
     }
 
     public function test_import_keeps_next_day_punches_on_their_calendar_day_and_detaches_a_misdated_checkout(): void

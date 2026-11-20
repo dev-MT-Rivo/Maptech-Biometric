@@ -16,7 +16,7 @@
             <a href="{{ route('admin.attendance.import') }}" class="btn btn-outline-primary">
                 <i class="fas fa-file-import me-1"></i> Import .dat
             </a>
-            <form method="GET" action="{{ route('admin.attendance.index') }}" class="d-inline-flex gap-2">
+            <form method="GET" action="{{ route('admin.attendance.index') }}" class="attendance-date-filter">
                 <input type="date" name="date" value="{{ $date }}" class="form-control" style="max-width: 220px;">
                 <button type="submit" class="btn btn-primary">Filter</button>
             </form>
@@ -24,7 +24,7 @@
         </div>
     </div>
 
-    <div class="row row-cols-1 row-cols-md-2 row-cols-xl-5 g-4 mb-4">
+    <div class="row row-cols-1 row-cols-md-2 row-cols-xl-3 row-cols-xxl-6 g-4 mb-4">
         <div class="col">
             <div class="card p-3 attendance-stat-card">
                 <div class="text-muted stat-label">Attended Today</div>
@@ -127,6 +127,7 @@
 
         <div class="col-lg-7">
             <div class="card">
+                <div class="text-muted small px-3 pt-3">Scroll horizontally to view all attendance columns.</div>
                 <div class="table-responsive">
                     <table class="table table-hover mb-0 align-middle attendance-index-table">
                         <thead class="table-light">
@@ -164,7 +165,11 @@
                                         </span>
                                     </td>
                                     <td>{{ $attendance->status === 'Absent' ? ($attendance->absence_reflection ?: 'Not submitted') : '—' }}</td>
-                                    <td>
+                                    <td class="attendance-index-actions">
+                                        <a href="{{ route('admin.attendance.edit', $attendance) }}" class="btn btn-sm btn-outline-primary">
+                                            <i class="fas fa-edit" aria-hidden="true"></i>
+                                            Edit
+                                        </a>
                                         <form method="POST"
                                               action="{{ route('admin.attendance.destroy', $attendance) }}"
                                               onsubmit="return confirm('Delete this attendance record for {{ $attendance->employee?->full_name ?? 'this employee' }} on {{ $attendance->attendance_date?->format('M d, Y') }}? This cannot be undone.')">
@@ -235,6 +240,24 @@
         min-height: 42px;
     }
 
+    .attendance-date-filter {
+        display: flex;
+        flex-wrap: wrap;
+        gap: .5rem;
+    }
+
+    .attendance-date-filter input[type="date"] {
+        flex: 1 1 180px;
+    }
+
+    .attendance-index-page .table-responsive {
+        -webkit-overflow-scrolling: touch;
+    }
+
+    .attendance-index-table {
+        min-width: 1100px;
+    }
+
     .attendance-index-table thead th {
         font-size: .76rem;
         text-transform: uppercase;
@@ -245,6 +268,22 @@
 
     .attendance-index-table tbody td {
         vertical-align: middle;
+    }
+
+    .attendance-index-table .attendance-index-actions {
+        min-width: 150px;
+    }
+
+    .attendance-index-actions {
+        white-space: nowrap;
+    }
+
+    .attendance-index-actions form {
+        margin: 0;
+    }
+
+    .attendance-index-actions .btn {
+        white-space: nowrap;
     }
 
     .attendance-index-table thead th:nth-child(3),

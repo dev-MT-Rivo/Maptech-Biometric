@@ -39,6 +39,16 @@ Open `http://127.0.0.1:8000`. Seeded development accounts use the password `pass
 
 For ZKTeco PUSH, the device must be able to reach the host's LAN address on port 8000. Bind to `0.0.0.0` as above, configure the device to use the host's LAN URL, and allow the port only on a trusted private network. Do not expose the development server to the public internet.
 
+## Initial ZKTeco and employee setup
+
+1. Open the ZKTeco device web interface and go to **Cloud Server**, **Network**, or the ADMS/PUSH settings section. The exact menu name depends on the device model.
+2. Set the **Server Address** or **ADMS Server Address** to the IP address of the PC/server where this system is deployed, for example `192.168.1.100:8000` or `http://192.168.1.100:8000`. Use the server's LAN IP address, not `127.0.0.1` or `localhost`, because other devices cannot use those addresses to reach the server.
+3. Enable ADMS/PUSH mode and set the attendance push interval to 15 seconds or the shortest interval supported by the device. Make sure the server is running with `php artisan serve --host=0.0.0.0 --port=8000` and that port 8000 is allowed through the PC/server firewall.
+4. Open `http://127.0.0.1:8000/admin/biometric-devices` on the server. Create or edit the biometric device, enter the exact device serial number, IP address, and port, and set the communication mode to **Push**. Keep the device active.
+5. Open `http://127.0.0.1:8000/admin/employees` and manually create or edit each employee. Enter the employee's biometric ID so it exactly matches the PIN/user ID registered on the ZKTeco device. Employees are matched by employee ID, biometric ID, or employee-device mapping.
+6. Test the setup by taking a fingerprint or card scan. The punch should be sent to the server in real time and appear in the attendance records.
+7. To attach previous attendance logs, export the tab-separated ZKTeco ATTLOG `.dat` file from the device, then open `http://127.0.0.1:8000/admin/attendance/import` as a Super Admin. Select the `.dat` file and, if prompted, choose the matching biometric device. The employee PIN in each row must match an employee ID, biometric ID, or employee-device mapping in the system.
+
 ## Tests
 
 ```powershell

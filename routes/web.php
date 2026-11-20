@@ -74,12 +74,18 @@ Route::middleware(['auth'])->prefix('admin')->name('admin.')->group(function () 
 
         Route::get('attendance/hr-admin', [AttendanceController::class, 'hrAdmin'])->name('attendance.hr-admin');
         Route::get('attendance/receipt', [AttendanceController::class, 'receipt'])->name('attendance.receipt');
+        Route::get('attendance/{attendance}/fill-missing', [AttendanceController::class, 'fillMissingForm'])
+            ->name('attendance.fill-missing');
+        Route::post('attendance/{attendance}/fill-missing', [AttendanceController::class, 'storeMissingTimes'])
+            ->name('attendance.fill-missing.store');
     });
 
     // Quick attendance entry and changes are reserved for Super Admin.
     Route::middleware('role:Super Admin')->group(function () {
         Route::get('attendance', [AttendanceController::class, 'index'])->name('attendance.index');
         Route::post('attendance', [AttendanceController::class, 'store'])->name('attendance.store');
+        Route::get('attendance/{attendance}/edit', [AttendanceController::class, 'edit'])->name('attendance.edit');
+        Route::put('attendance/{attendance}', [AttendanceController::class, 'update'])->name('attendance.update');
         Route::get('attendance/import', [AttendanceController::class, 'importForm'])->name('attendance.import');
         Route::post('attendance/import', [AttendanceController::class, 'importDat'])->name('attendance.import.store');
         Route::delete('attendance/{attendance}', [AttendanceController::class, 'destroy'])->name('attendance.destroy');

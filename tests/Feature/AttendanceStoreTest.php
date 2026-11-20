@@ -88,6 +88,96 @@ class AttendanceStoreTest extends TestCase
             ->assertSessionHasErrors('check_in_time');
     }
 
+    public function test_super_admin_can_fill_missing_times_on_an_existing_attendance_record(): void
+    {
+        $role = Role::create([
+            'name' => 'Super Admin',
+            'permissions' => [],
+        ]);
+        $user = User::factory()->create(['role_id' => $role->id]);
+        $employee = Employee::create([
+            'user_id' => User::factory()->create()->id,
+            'employee_id' => 'EMP-FILL-MISSING-TIMES',
+            'first_name' => 'Missing',
+            'last_name' => 'Times',
+            'email' => 'missing-times@example.test',
+            'joining_date' => '2026-01-01',
+        ]);
+        $attendance = Attendance::create([
+            'employee_id' => $employee->id,
+            'attendance_date' => '2026-10-09',
+            'status' => 'Absent',
+            'source' => 'Attendance Reconciliation',
+        ]);
+
+        $this->actingAs($user)
+            ->get(route('admin.attendance.edit', $attendance))
+            ->assertOk()
+            ->assertSee('Edit Attendance');
+
+        $this->actingAs($user)
+            ->get(route('admin.attendance.index', ['date' => '2026-10-09']))
+            ->assertOk()
+            ->assertSee('Edit')
+            ->assertDontSee('Fill missing time');
+
+        $this->actingAs($user)
+            ->put(route('admin.attendance.update', $attendance), [
+                'check_in_time' => '08:15:01',
+                'check_out_time' => '15:59:59',
+                'status' => 'Absent',
+            ])
+            ->assertRedirect(route('admin.attendance.index', ['date' => '2026-10-09']))
+            ->assertSessionHas('success', 'Attendance record updated.');
+
+        $this->assertDatabaseCount('attendances', 1);
+        $this->assertDatabaseHas('attendances', [
+            'id' => $attendance->id,
+            'check_in_time' => '08:15:01',
+            'check_out_time' => '15:59:59',
+            'check_out_date' => '2026-10-09 00:00:00',
+            'status' => 'Undertime',
+            'source' => 'Manual',
+        ]);
+    }
+
+    public function test_manual_attendance_edit_rejects_checkout_before_checkin(): void
+    {
+        $role = Role::create([
+            'name' => 'Super Admin',
+            'permissions' => [],
+        ]);
+        $user = User::factory()->create(['role_id' => $role->id]);
+        $employee = Employee::create([
+            'user_id' => User::factory()->create()->id,
+            'employee_id' => 'EMP-INVALID-EDIT-TIMES',
+            'first_name' => 'Invalid',
+            'last_name' => 'Times',
+            'email' => 'invalid-edit-times@example.test',
+            'joining_date' => '2026-01-01',
+        ]);
+        $attendance = Attendance::create([
+            'employee_id' => $employee->id,
+            'attendance_date' => '2026-10-09',
+            'check_in_time' => '08:00:00',
+            'status' => 'Present',
+            'source' => 'Manual',
+        ]);
+
+        $this->actingAs($user)
+            ->put(route('admin.attendance.update', $attendance), [
+                'check_in_time' => '08:00:00',
+                'check_out_time' => '07:59:59',
+                'status' => 'Present',
+            ])
+            ->assertSessionHasErrors('check_out_time');
+
+        $this->assertDatabaseHas('attendances', [
+            'id' => $attendance->id,
+            'check_out_time' => null,
+        ]);
+    }
+
     public function test_manual_attendance_can_record_overnight_and_repeated_shifts(): void
     {
         $role = Role::create([
@@ -322,7 +412,7 @@ class AttendanceStoreTest extends TestCase
         ]);
     }
 
-    public function test_hr_admin_cannot_delete_attendance_records(): void
+    public function test_hr_admin_cannot_edit_or_delete_attendance_records(): void
     {
         $role = Role::create([
             'name' => 'HR Admin',
@@ -344,6 +434,16 @@ class AttendanceStoreTest extends TestCase
             'status' => 'Present',
             'source' => 'Manual',
         ]);
+
+        $this->actingAs($user)
+            ->get(route('admin.attendance.edit', $attendance))
+            ->assertForbidden();
+
+        $this->actingAs($user)
+            ->put(route('admin.attendance.update', $attendance), [
+                'status' => 'Present',
+            ])
+            ->assertForbidden();
 
         $this->actingAs($user)
             ->delete(route('admin.attendance.destroy', $attendance))

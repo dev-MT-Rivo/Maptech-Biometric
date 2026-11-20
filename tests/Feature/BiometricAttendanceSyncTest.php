@@ -87,7 +87,7 @@ class BiometricAttendanceSyncTest extends TestCase
             content: implode("\r\n", [
                 "54321\t2026-07-06 08:40:00\t24\t0\t1\t0",
                 "54321\t2026-07-06 08:05:00\t24\t0\t1\t0",
-                "54321\t2026-07-06 17:20:00\t24\t1\t1\t0",
+                "54321\t2026-07-06 18:20:00\t24\t1\t1\t0",
             ])
         )->assertOk();
 
@@ -98,8 +98,247 @@ class BiometricAttendanceSyncTest extends TestCase
             ->firstOrFail();
 
         $this->assertSame('08:05:00', $attendance->check_in_time);
-        $this->assertSame('17:20:00', $attendance->check_out_time);
+        $this->assertSame('18:20:00', $attendance->check_out_time);
         $this->assertSame('Overtime', $attendance->status);
+    }
+
+    public function test_overtime_requires_checkout_strictly_after_six_pm(): void
+    {
+        $this->assertFalse(Attendance::isOvertimeCheckout('17:59:59'));
+        $this->assertFalse(Attendance::isOvertimeCheckout('18:00:00'));
+        $this->assertFalse(Attendance::isOvertimeCheckout('18:00:00.000'));
+        $this->assertTrue(Attendance::isOvertimeCheckout('18:00:00.001'));
+        $this->assertTrue(Attendance::isOvertimeCheckout('18:00:01'));
+    }
+
+    public function test_sync_clears_stale_auto_overtime_when_checkout_is_before_six_pm(): void
+    {
+        $employee = Employee::create([
+            'user_id' => User::factory()->create()->id,
+            'employee_id' => 'EMP-STALE-OVERTIME',
+            'first_name' => 'Stale',
+            'last_name' => 'Overtime',
+            'email' => 'stale-overtime@example.test',
+            'joining_date' => '2026-01-01',
+            'biometric_id' => '54329',
+        ]);
+        $device = BiometricDevice::create([
+            'name' => 'Test device',
+            'serial_number' => 'STALE-OVERTIME-DEVICE',
+        ]);
+        Attendance::create([
+            'employee_id' => $employee->id,
+            'attendance_date' => '2026-11-12',
+            'check_in_time' => '06:47:37',
+            'check_out_time' => '17:10:17',
+            'status' => 'Overtime',
+            'source' => $device->name,
+            'overtime_approval_status' => 'Pending',
+            'overtime_reason' => 'Auto-detected from checkout time.',
+        ]);
+
+        app(ZktecoAttendanceService::class)->processLogs($device, [[
+            'biometric_id' => '54329',
+            'timestamp' => '2026-11-12 17:10:17',
+            'status' => 1,
+        ]]);
+
+        $attendance = Attendance::query()
+            ->where('employee_id', $employee->id)
+            ->whereDate('attendance_date', '2026-11-12')
+            ->firstOrFail();
+
+        $this->assertSame('Present', $attendance->status);
+        $this->assertNull($attendance->overtime_approval_status);
+        $this->assertNull($attendance->overtime_reason);
+    }
+
+    public function test_migration_reclassifies_existing_auto_overtime_below_six_pm(): void
+    {
+        $employee = Employee::create([
+            'user_id' => User::factory()->create()->id,
+            'employee_id' => 'EMP-MIGRATED-OVERTIME',
+            'first_name' => 'Migrated',
+            'last_name' => 'Overtime',
+            'email' => 'migrated-overtime@example.test',
+            'joining_date' => '2026-01-01',
+            'biometric_id' => '54330',
+        ]);
+        $attendance = Attendance::create([
+            'employee_id' => $employee->id,
+            'attendance_date' => '2026-11-12',
+            'check_in_time' => '06:47:37',
+            'check_out_time' => '17:10:17',
+            'status' => 'Overtime',
+            'overtime_approval_status' => 'Pending',
+            'overtime_reason' => 'Auto-detected from checkout time.',
+        ]);
+
+        $migration = require database_path('migrations/2026_11_13_130500_normalize_auto_overtime_cutoff.php');
+        $migration->up();
+        $attendance->refresh();
+
+        $this->assertSame('Present', $attendance->status);
+        $this->assertNull($attendance->overtime_approval_status);
+        $this->assertNull($attendance->overtime_reason);
+    }
+
+    public function test_adms_recognizes_status_before_verification_in_full_attlog_rows(): void
+    {
+        $employee = Employee::create([
+            'user_id' => User::factory()->create()->id,
+            'employee_id' => 'EMP-ADMS-STATUS-FIRST',
+            'first_name' => 'Status',
+            'last_name' => 'First',
+            'email' => 'status-first@example.test',
+            'joining_date' => '2026-01-01',
+            'biometric_id' => '54325',
+        ]);
+        BiometricDevice::create([
+            'name' => 'Test device',
+            'serial_number' => 'STATUS-FIRST-DEVICE',
+            'sync_mode' => 'push',
+        ]);
+
+        $this->call(
+            'POST',
+            '/iclock/cdata?SN=STATUS-FIRST-DEVICE&table=ATTLOG',
+            server: ['CONTENT_TYPE' => 'text/plain'],
+            content: implode("\r\n", [
+                "54325\t2026-07-07 08:00:00\t0\t1\t1\t0",
+                "54325\t2026-07-07 17:00:00\t1\t1\t1\t0",
+            ])
+        )->assertOk();
+
+        $attendance = Attendance::query()
+            ->where('employee_id', $employee->id)
+            ->whereDate('attendance_date', '2026-07-07')
+            ->firstOrFail();
+
+        $this->assertSame('08:00:00', $attendance->check_in_time);
+        $this->assertSame('17:00:00', $attendance->check_out_time);
+    }
+
+    public function test_adms_treats_morning_checkout_events_as_checkins_and_keeps_later_checkout(): void
+    {
+        $employee = Employee::create([
+            'user_id' => User::factory()->create()->id,
+            'employee_id' => 'EMP-ADMS-MORNING-PUNCH',
+            'first_name' => 'Morning',
+            'last_name' => 'Punch',
+            'email' => 'morning-punch@example.test',
+            'joining_date' => '2026-01-01',
+            'biometric_id' => '54326',
+        ]);
+        $device = BiometricDevice::create([
+            'name' => 'Test device',
+            'serial_number' => 'MORNING-PUNCH-DEVICE',
+            'sync_mode' => 'push',
+        ]);
+        Attendance::create([
+            'employee_id' => $employee->id,
+            'attendance_date' => '2026-07-08',
+            'check_out_date' => '2026-07-08',
+            'check_out_time' => '07:10:30',
+            'status' => 'Undertime',
+            'source' => $device->name,
+        ]);
+
+        $this->call(
+            'POST',
+            '/iclock/cdata?SN=MORNING-PUNCH-DEVICE&table=ATTLOG',
+            server: ['CONTENT_TYPE' => 'text/plain'],
+            content: implode("\r\n", [
+                "54326\t2026-07-08 07:10:30\t1\t1\t1\t0",
+                "54326\t2026-07-08 08:14:00\t1\t1\t1\t0",
+                "54326\t2026-07-08 17:00:00\t1\t1\t1\t0",
+            ])
+        )->assertOk();
+
+        $attendance = Attendance::query()
+            ->where('employee_id', $employee->id)
+            ->whereDate('attendance_date', '2026-07-08')
+            ->firstOrFail();
+
+        $this->assertSame('07:10:30', $attendance->check_in_time);
+        $this->assertSame('17:00:00', $attendance->check_out_time);
+        $this->assertSame('2026-07-08', $attendance->check_out_date->toDateString());
+    }
+
+    public function test_shared_sync_reprocesses_morning_checkout_only_record_as_checkin(): void
+    {
+        $employee = Employee::create([
+            'user_id' => User::factory()->create()->id,
+            'employee_id' => 'EMP-SYNC-MORNING-PUNCH',
+            'first_name' => 'Sync',
+            'last_name' => 'Morning',
+            'email' => 'sync-morning@example.test',
+            'joining_date' => '2026-01-01',
+            'biometric_id' => '54327',
+        ]);
+        $device = BiometricDevice::create([
+            'name' => 'Test device',
+            'serial_number' => 'SYNC-MORNING-DEVICE',
+            'sync_mode' => 'pull',
+        ]);
+        Attendance::create([
+            'employee_id' => $employee->id,
+            'attendance_date' => '2026-07-09',
+            'check_out_date' => '2026-07-09',
+            'check_out_time' => '07:10:30',
+            'status' => 'Undertime',
+            'source' => $device->name,
+        ]);
+
+        app(ZktecoAttendanceService::class)->processLogs($device, [[
+            'biometric_id' => '54327',
+            'timestamp' => '2026-07-09 07:10:30',
+            'status' => 1,
+        ]]);
+
+        $attendance = Attendance::query()
+            ->where('employee_id', $employee->id)
+            ->whereDate('attendance_date', '2026-07-09')
+            ->firstOrFail();
+
+        $this->assertSame('07:10:30', $attendance->check_in_time);
+        $this->assertNull($attendance->check_out_time);
+        $this->assertNull($attendance->check_out_date);
+        $this->assertSame('Present', $attendance->status);
+    }
+
+    public function test_migration_repairs_existing_zkteco_morning_checkout_only_records(): void
+    {
+        $employee = Employee::create([
+            'user_id' => User::factory()->create()->id,
+            'employee_id' => 'EMP-OLD-MORNING-PUNCH',
+            'first_name' => 'Old',
+            'last_name' => 'Punch',
+            'email' => 'old-punch@example.test',
+            'joining_date' => '2026-01-01',
+            'biometric_id' => '54328',
+        ]);
+        Attendance::create([
+            'employee_id' => $employee->id,
+            'attendance_date' => '2026-11-10',
+            'check_out_date' => '2026-11-10',
+            'check_out_time' => '08:16:17',
+            'status' => 'Undertime',
+            'source' => 'ZKTeco',
+        ]);
+
+        $migration = require database_path('migrations/2026_11_10_093500_repair_morning_zkteco_checkouts.php');
+        $migration->up();
+
+        $attendance = Attendance::query()
+            ->where('employee_id', $employee->id)
+            ->whereDate('attendance_date', '2026-11-10')
+            ->firstOrFail();
+
+        $this->assertSame('08:16:17', $attendance->check_in_time);
+        $this->assertNull($attendance->check_out_time);
+        $this->assertNull($attendance->check_out_date);
+        $this->assertSame('Late', $attendance->status);
     }
 
     public function test_adms_marks_late_checkin_and_early_checkout_as_undertime(): void
@@ -295,7 +534,7 @@ class BiometricAttendanceSyncTest extends TestCase
 
         $this->assertNull($attendance->check_in_time);
         $this->assertSame('18:00:00', $attendance->check_out_time);
-        $this->assertSame('Overtime', $attendance->status);
+        $this->assertSame('Present', $attendance->status);
     }
 
     public function test_biometric_sync_does_not_merge_into_manual_shift_records(): void

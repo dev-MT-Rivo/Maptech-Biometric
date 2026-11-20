@@ -13,26 +13,35 @@ class ZktecoAttendanceService
 {
     public function processLogs(BiometricDevice $device, array $logs): int
     {
-        $processed = $this->processRecords($device->name, $logs);
+        $processed = $this->processRecords($device->name, $logs, true);
         $device->forceFill(['last_synced_at' => now()])->save();
 
         return $processed;
     }
 
-    public function processImportedLogs(string $source, array $logs): int
+    public function processImportedLogs(array $logs, ?string $preferredDeviceSource = null): int
     {
-        return $this->processRecords($source, $logs);
+        return $this->processRecords('DAT Import', $logs, true, $preferredDeviceSource);
     }
 
-    public function detachMisdatedCheckout(Employee $employee, string $source, Carbon $checkInTimestamp): void
+    public function detachMisdatedCheckout(
+        Employee $employee,
+        string $source,
+        Carbon $checkInTimestamp,
+        array $biometricSources = []
+    ): void
     {
         $checkInDate = $checkInTimestamp->toDateString();
+        $sourceCandidates = array_unique(array_merge(
+            [$source],
+            $this->biometricSourceCandidates($source, $biometricSources)
+        ));
         $previousShift = Attendance::query()
             ->where('employee_id', $employee->id)
             ->whereDate('attendance_date', $checkInTimestamp->copy()->subDay()->toDateString())
             ->whereDate('check_out_date', $checkInDate)
             ->where('check_out_time', $checkInTimestamp->format('H:i:s'))
-            ->where('source', $source)
+            ->whereIn('source', $sourceCandidates)
             ->whereNotNull('check_in_time')
             ->first();
 
@@ -50,9 +59,17 @@ class ZktecoAttendanceService
         $previousShift->save();
     }
 
-    private function processRecords(string $source, array $logs): int
+    private function processRecords(
+        string $source,
+        array $logs,
+        bool $mergeBiometricRecords = false,
+        ?string $preferredDeviceSource = null
+    ): int
     {
         $records = $this->normalizeLogs($logs);
+        $biometricSources = $mergeBiometricRecords
+            ? BiometricDevice::query()->pluck('name')->all()
+            : [];
         $processed = 0;
 
         foreach ($records as $log) {
@@ -69,17 +86,51 @@ class ZktecoAttendanceService
             $date = $timestamp->toDateString();
             $time = $timestamp->format('H:i:s');
             $status = $this->resolveStatus($log, $time);
-            $isCheckout = $this->isCheckoutLog($log);
+            $isMorningCheckIn = $this->isCheckoutLog($log) && self::isMorningCheckInTime($time);
+            $isCheckout = $this->isCheckoutLog($log) && ! $isMorningCheckIn;
 
             if (! $isCheckout) {
-                $this->detachMisdatedCheckout($employee, $source, $timestamp);
+                $this->detachMisdatedCheckout($employee, $source, $timestamp, $biometricSources);
             }
 
-            $attendance = Attendance::query()
+            $attendanceQuery = Attendance::query()
                 ->where('employee_id', $employee->id)
-                ->whereDate('attendance_date', $date)
+                ->whereDate('attendance_date', $date);
+            $attendance = (clone $attendanceQuery)
                 ->where('source', $source)
                 ->first();
+
+            if (! $attendance && $mergeBiometricRecords) {
+                $otherSources = $this->biometricSourceCandidates($source, $biometricSources);
+
+                if ($source === 'DAT Import' && $preferredDeviceSource) {
+                    $preferredSources = [
+                        $preferredDeviceSource,
+                        "DAT Import and {$preferredDeviceSource}",
+                        "{$preferredDeviceSource} and DAT Import",
+                    ];
+                    $attendance = (clone $attendanceQuery)
+                        ->whereIn('source', $preferredSources)
+                        ->first();
+                }
+
+                if (! $attendance && $otherSources !== []) {
+                    $attendance = (clone $attendanceQuery)
+                        ->whereIn('source', $otherSources)
+                        ->orderBy('id')
+                        ->first();
+                }
+            }
+
+            if (! $attendance && $mergeBiometricRecords) {
+                $attendance = (clone $attendanceQuery)
+                    ->where('source', 'Attendance Reconciliation')
+                    ->where('status', 'Absent')
+                    ->whereNull('check_in_time')
+                    ->whereNull('check_out_time')
+                    ->orderBy('id')
+                    ->first();
+            }
 
             if (! $attendance) {
                 $attendance = new Attendance([
@@ -88,17 +139,36 @@ class ZktecoAttendanceService
                 ]);
             }
 
+            [$checkInSource, $checkOutSource] = $this->resolvePunchSources($attendance, $biometricSources);
+
+            if (
+                $isMorningCheckIn
+                && $attendance->check_out_time
+                && $attendance->check_out_time < '13:00:00'
+            ) {
+                $attendance->check_out_time = null;
+                $attendance->check_out_date = null;
+                $checkOutSource = null;
+            }
+
             if (! $attendance->exists) {
                 $attendance->check_in_time = $isCheckout ? null : $time;
                 $attendance->check_out_time = $isCheckout ? $time : null;
                 $attendance->status = $isCheckout ? 'Present' : $status;
+                if ($isCheckout) {
+                    $checkOutSource = $source;
+                } else {
+                    $checkInSource = $source;
+                }
             } else {
                 if (! $isCheckout && (empty($attendance->check_in_time) || $time < $attendance->check_in_time)) {
                     $attendance->check_in_time = $time;
+                    $checkInSource = $source;
                 }
 
                 if ($isCheckout && (empty($attendance->check_out_time) || $time > $attendance->check_out_time)) {
                     $attendance->check_out_time = $time;
+                    $checkOutSource = $source;
                 }
 
                 if ($attendance->status === 'Absent' && $attendance->check_in_time) {
@@ -111,10 +181,15 @@ class ZktecoAttendanceService
                 }
             }
 
-            $attendance->source = $source;
+            if ($mergeBiometricRecords) {
+                $attendance->source = $this->formatPunchSources($checkInSource, $checkOutSource);
+            } else {
+                $attendance->source = $source;
+            }
             if ($isCheckout) {
                 $attendance->check_out_date = $date;
             }
+            $attendance->clearAutoOvertimeIfCheckoutDoesNotQualify();
             if (
                 ! in_array($attendance->status, ['Absent', 'Leave', 'Overtime'], true)
                 && ($attendance->check_in_time || $attendance->check_out_time)
@@ -140,10 +215,85 @@ class ZktecoAttendanceService
                 }
             }
             $attendance->save();
+
+            if ($mergeBiometricRecords) {
+                (clone $attendanceQuery)
+                    ->where('source', 'Attendance Reconciliation')
+                    ->where('status', 'Absent')
+                    ->whereNull('check_in_time')
+                    ->whereNull('check_out_time')
+                    ->where('id', '!=', $attendance->id)
+                    ->delete();
+            }
+
             $processed++;
         }
 
         return $processed;
+    }
+
+    private function biometricSourceCandidates(string $source, array $biometricSources): array
+    {
+        if ($source === 'DAT Import') {
+            $candidates = [];
+            foreach ($biometricSources as $biometricSource) {
+                $candidates[] = $biometricSource;
+                $candidates[] = "DAT Import and {$biometricSource}";
+                $candidates[] = "{$biometricSource} and DAT Import";
+            }
+
+            return $candidates;
+        }
+
+        if (in_array($source, $biometricSources, true)) {
+            return [
+                'DAT Import',
+                "DAT Import and {$source}",
+                "{$source} and DAT Import",
+            ];
+        }
+
+        return [];
+    }
+
+    private function resolvePunchSources(Attendance $attendance, array $biometricSources): array
+    {
+        foreach ($biometricSources as $biometricSource) {
+            if ($attendance->source === "DAT Import and {$biometricSource}") {
+                return [
+                    $attendance->check_in_time ? 'DAT Import' : null,
+                    $attendance->check_out_time ? $biometricSource : null,
+                ];
+            }
+
+            if ($attendance->source === "{$biometricSource} and DAT Import") {
+                return [
+                    $attendance->check_in_time ? $biometricSource : null,
+                    $attendance->check_out_time ? 'DAT Import' : null,
+                ];
+            }
+        }
+
+        return [
+            $attendance->check_in_time ? $attendance->source : null,
+            $attendance->check_out_time ? $attendance->source : null,
+        ];
+    }
+
+    private function formatPunchSources(?string $checkInSource, ?string $checkOutSource): ?string
+    {
+        if ($checkInSource && $checkOutSource) {
+            return $checkInSource === $checkOutSource
+                ? $checkInSource
+                : "{$checkInSource} and {$checkOutSource}";
+        }
+
+        return $checkInSource ?? $checkOutSource;
+    }
+
+    public static function isMorningCheckInTime(string $time): bool
+    {
+        return $time >= '05:00:00' && $time < '13:00:00';
     }
 
     protected function normalizeLogs(array $logs): array

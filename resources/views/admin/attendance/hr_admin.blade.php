@@ -39,6 +39,14 @@
                         <option value="Absent" @selected($status === 'Absent')>Absent</option>
                         <option value="Leave" @selected($status === 'Leave')>On Leave</option>
                     </select>
+                    <div class="d-flex align-items-center gap-2">
+                        <label for="attendance-per-page" class="form-label mb-0 small">Rows</label>
+                        <select id="attendance-per-page" name="per_page" class="form-select attendance-per-page-select" aria-label="Rows per page">
+                            @foreach($perPageOptions as $option)
+                                <option value="{{ $option }}" @selected($perPage === $option)>{{ $option }}</option>
+                            @endforeach
+                        </select>
+                    </div>
                     <button type="submit" class="btn btn-primary">Filter</button>
                 </div>
 
@@ -231,7 +239,10 @@
     </section>
 
     <div class="card">
-        <div class="table-responsive">
+        <div class="text-muted small p-3 border-bottom">
+            Showing {{ $attendances->firstItem() ?? 0 }}-{{ $attendances->lastItem() ?? 0 }} of {{ $attendances->total() }} records
+        </div>
+        <div class="table-responsive attendance-table-scroll">
             <table class="table table-hover mb-0 align-middle hr-attendance-table">
                 <thead class="table-light">
                     <tr>
@@ -243,8 +254,9 @@
                         <th>Check Out</th>
                         <th>Status</th>
                         <th class="ot-review-col">OT Review</th>
-                        <th>Source</th>
+                        <th class="attendance-source">Source</th>
                         <th>Absence Reflection</th>
+                        <th class="attendance-actions">Actions</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -257,6 +269,7 @@
                             <td>
                                 <strong class="employee-name">{{ $attendance->employee?->full_name ?? 'Unknown' }}</strong>
                                 <small class="text-muted employee-id">{{ $attendance->employee?->employee_id ?? '-' }}</small>
+                                <small class="text-muted employee-department">{{ $attendance->employee?->department?->name ?? '-' }}</small>
                             </td>
                             <td>{{ $attendance->employee?->department?->name ?? '-' }}</td>
                             <td>{{ $attendance->attendance_date?->format('M d, Y') ?? '-' }}</td>
@@ -333,12 +346,21 @@
                                     <span class="text-muted">—</span>
                                 @endif
                             </td>
-                            <td>{{ $attendance->source ?? '-' }}</td>
+                            <td class="attendance-source" title="{{ $attendance->source ?? '-' }}">{{ $attendance->source ?? '-' }}</td>
                             <td>{{ $attendance->status === 'Absent' ? ($attendance->absence_reflection ?: 'Not submitted') : '—' }}</td>
+                            <td class="attendance-actions">
+                                @if(is_null($attendance->check_in_time) || is_null($attendance->check_out_time))
+                                    <a href="{{ route('admin.attendance.fill-missing', ['attendance' => $attendance] + request()->only(['date_from', 'date_to', 'employee_id', 'status', 'page', 'per_page'])) }}" class="btn btn-sm btn-outline-primary attendance-fill-button" aria-label="Fill missing time" title="Fill missing time">
+                                        <i class="fas fa-edit" aria-hidden="true"></i>
+                                    </a>
+                                @else
+                                    <span class="text-muted">—</span>
+                                @endif
+                            </td>
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="10" class="text-center text-muted py-4">No attendance records found for the selected filters.</td>
+                            <td colspan="11" class="text-center text-muted py-4">No attendance records found for the selected filters.</td>
                         </tr>
                     @endforelse
                 </tbody>
@@ -360,6 +382,32 @@
         margin-right: auto;
     }
 
+    .attendance-table-scroll {
+        overflow-x: auto;
+        overflow-y: hidden;
+        -webkit-overflow-scrolling: touch;
+        scrollbar-color: #64748b #e2e8f0;
+        scrollbar-width: thin;
+    }
+
+    .attendance-table-scroll::-webkit-scrollbar {
+        height: 12px;
+    }
+
+    .attendance-table-scroll::-webkit-scrollbar-track {
+        background: #e2e8f0;
+    }
+
+    .attendance-table-scroll::-webkit-scrollbar-thumb {
+        background: #64748b;
+        border: 3px solid #e2e8f0;
+        border-radius: 8px;
+    }
+
+    .attendance-per-page-select {
+        width: 90px;
+    }
+
     .attendance-header {
         margin-left: 0;
         margin-right: 0;
@@ -375,7 +423,7 @@
 
     .toolbar-bar {
         display: grid;
-        grid-template-columns: minmax(130px, 1fr) minmax(130px, 1fr) minmax(180px, 1.4fr) minmax(115px, .9fr) auto;
+        grid-template-columns: minmax(120px, 1fr) minmax(120px, 1fr) minmax(160px, 1.3fr) minmax(105px, .8fr) minmax(130px, .9fr) auto;
         gap: 8px;
         align-items: center;
         padding: 8px;
@@ -585,11 +633,43 @@
         letter-spacing: .02em;
     }
 
+    .hr-attendance-table {
+        min-width: 1500px;
+    }
+
     .hr-attendance-table td,
     .hr-attendance-table th {
         vertical-align: middle;
         font-size: .92rem;
         transition: background-color .18s ease;
+    }
+
+    .hr-attendance-table th:nth-child(1),
+    .hr-attendance-table td:nth-child(1) {
+        min-width: 185px;
+    }
+
+    .hr-attendance-table th:nth-child(2),
+    .hr-attendance-table td:nth-child(2) {
+        min-width: 110px;
+        white-space: nowrap;
+    }
+
+    .hr-attendance-table th:nth-child(3),
+    .hr-attendance-table td:nth-child(3),
+    .hr-attendance-table th:nth-child(4),
+    .hr-attendance-table td:nth-child(4),
+    .hr-attendance-table th:nth-child(5),
+    .hr-attendance-table td:nth-child(5),
+    .hr-attendance-table th:nth-child(6),
+    .hr-attendance-table td:nth-child(6) {
+        min-width: 115px;
+        white-space: nowrap;
+    }
+
+    .hr-attendance-table .attendance-source {
+        min-width: 175px;
+        white-space: nowrap;
     }
 
     .hr-attendance-table tbody tr {
@@ -608,6 +688,30 @@
 
     .hr-attendance-table .employee-id {
         display: block;
+    }
+
+    .hr-attendance-table .employee-department {
+        display: none;
+    }
+
+    .hr-attendance-table .attendance-actions {
+        width: 80px;
+        min-width: 80px;
+        white-space: nowrap;
+        text-align: center;
+    }
+
+    .hr-attendance-table .attendance-actions .btn {
+        white-space: nowrap;
+    }
+
+    .hr-attendance-table .attendance-fill-button {
+        display: inline-flex;
+        width: 40px;
+        height: 40px;
+        align-items: center;
+        justify-content: center;
+        padding: 0;
     }
 
     .status-cell {
@@ -783,6 +887,163 @@
         }
     }
 
+    @media (min-width: 768px) and (max-width: 1599.98px) {
+        .attendance-table-scroll {
+            overflow-x: hidden;
+        }
+
+        .hr-attendance-table {
+            width: 100%;
+            min-width: 0;
+            table-layout: fixed;
+        }
+
+        .hr-attendance-table th:nth-child(2),
+        .hr-attendance-table td:nth-child(2) {
+            display: none;
+        }
+
+        .hr-attendance-table th:nth-child(1),
+        .hr-attendance-table td:nth-child(1) {
+            width: 17%;
+            min-width: 0;
+        }
+
+        .hr-attendance-table th:nth-child(3),
+        .hr-attendance-table td:nth-child(3) {
+            width: 9%;
+            min-width: 0;
+        }
+
+        .hr-attendance-table th:nth-child(4),
+        .hr-attendance-table td:nth-child(4) {
+            width: 8%;
+            min-width: 0;
+        }
+
+        .hr-attendance-table th:nth-child(5),
+        .hr-attendance-table td:nth-child(5) {
+            width: 9%;
+            min-width: 0;
+        }
+
+        .hr-attendance-table th:nth-child(6),
+        .hr-attendance-table td:nth-child(6) {
+            width: 8%;
+            min-width: 0;
+        }
+
+        .hr-attendance-table th:nth-child(7),
+        .hr-attendance-table td:nth-child(7) {
+            width: 9%;
+            min-width: 0;
+        }
+
+        .hr-attendance-table th:nth-child(8),
+        .hr-attendance-table td:nth-child(8) {
+            width: 18%;
+            min-width: 0;
+        }
+
+        .hr-attendance-table th:nth-child(9),
+        .hr-attendance-table td:nth-child(9) {
+            width: 7%;
+            min-width: 0;
+        }
+
+        .hr-attendance-table th:nth-child(10),
+        .hr-attendance-table td:nth-child(10) {
+            width: 8%;
+            min-width: 0;
+        }
+
+        .hr-attendance-table th:nth-child(11),
+        .hr-attendance-table td:nth-child(11) {
+            width: 7%;
+            min-width: 0;
+        }
+
+        .hr-attendance-table th:nth-child(3),
+        .hr-attendance-table td:nth-child(3),
+        .hr-attendance-table th:nth-child(4),
+        .hr-attendance-table td:nth-child(4),
+        .hr-attendance-table th:nth-child(5),
+        .hr-attendance-table td:nth-child(5),
+        .hr-attendance-table th:nth-child(6),
+        .hr-attendance-table td:nth-child(6),
+        .hr-attendance-table th:nth-child(9),
+        .hr-attendance-table td:nth-child(9),
+        .hr-attendance-table th:nth-child(10),
+        .hr-attendance-table td:nth-child(10) {
+            padding-left: .3rem;
+            padding-right: .3rem;
+            white-space: normal;
+            overflow-wrap: anywhere;
+            font-size: .76rem;
+        }
+
+        .hr-attendance-table .employee-name {
+            white-space: normal;
+            overflow-wrap: anywhere;
+        }
+
+        .hr-attendance-table .employee-department {
+            display: block;
+        }
+
+        .hr-attendance-table .attendance-source {
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .hr-attendance-table .status-cell {
+            min-width: 0;
+            padding-left: .25rem;
+            padding-right: .25rem;
+        }
+
+        .hr-attendance-table .ot-review-col {
+            padding-left: .3rem !important;
+            padding-right: .3rem !important;
+        }
+
+        .hr-attendance-table .absence-status-form {
+            max-width: 100%;
+        }
+
+        .hr-attendance-table .absence-status-form .status-select {
+            flex-basis: 50px;
+            width: 50px;
+        }
+
+        .hr-attendance-table .absence-status-form .status-select-leave {
+            flex-basis: 58px;
+            width: 58px;
+        }
+
+        .hr-attendance-table .absence-status-form .status-save-button {
+            flex-basis: 18px;
+            width: 18px;
+            height: 21px;
+        }
+
+        .hr-attendance-table .attendance-actions {
+            width: 7%;
+            text-align: center;
+        }
+
+        .hr-attendance-table .attendance-fill-button {
+            width: 36px;
+            height: 36px;
+        }
+
+        .ot-review-form {
+            width: 100%;
+            max-width: none;
+            gap: 4px;
+        }
+    }
+
     body.dark-mode .toolbar-bar {
         background: #192238;
         border-color: #2a3f5a;
@@ -820,6 +1081,18 @@
     body.dark-mode .report-block {
         border-color: #334155;
         background: #0f172a;
+    }
+
+    body.dark-mode .attendance-table-scroll {
+        scrollbar-color: #64748b #1e293b;
+    }
+
+    body.dark-mode .attendance-table-scroll::-webkit-scrollbar-track {
+        background: #1e293b;
+    }
+
+    body.dark-mode .attendance-table-scroll::-webkit-scrollbar-thumb {
+        border-color: #1e293b;
     }
 
     body.dark-mode .attendance-calendar-day {
@@ -876,6 +1149,21 @@
 
     body.dark-mode .ot-review-col.is-saving {
         box-shadow: inset 0 0 0 1px rgba(96, 165, 250, 0.6);
+    }
+
+    @media (max-width: 1599.98px) {
+        .toolbar-bar:not(.toolbar-bar-print),
+        .toolbar-bar-print {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+
+        .toolbar-bar-print .toolbar-chip {
+            grid-column: 1 / -1;
+        }
+
+        .toolbar-bar-print .btn {
+            width: 100%;
+        }
     }
 
     @media (max-width: 1199.98px) {

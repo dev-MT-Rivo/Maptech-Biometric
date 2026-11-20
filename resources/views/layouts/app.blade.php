@@ -23,6 +23,9 @@
             --border-color: #e2e8f0;
             --navbar-bg: #1e293b;
             --sidebar-bg: #1e293b;
+            --scrollbar-track: #e2e8f0;
+            --scrollbar-thumb: #94a3b8;
+            --scrollbar-thumb-hover: #64748b;
         }
 
         body.dark-mode {
@@ -35,6 +38,9 @@
             --border-color: #334155;
             --navbar-bg: #0f172a;
             --sidebar-bg: #0f172a;
+            --scrollbar-track: #1e293b;
+            --scrollbar-thumb: #64748b;
+            --scrollbar-thumb-hover: #94a3b8;
         }
 
         /* ── Base ── */
@@ -218,14 +224,21 @@
         .app-main {
             flex: 1;
             min-width: 0;
+            min-height: 0;
             overflow-y: auto;
             padding: 28px 28px 40px;
             background: var(--bg-primary);
+            scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+            scrollbar-width: thin;
         }
-        .app-main::-webkit-scrollbar { width: 8px; }
-        .app-main::-webkit-scrollbar-track { background: transparent; }
-        .app-main::-webkit-scrollbar-thumb { background: rgba(255,255,255,.1); border-radius: 4px; }
-        .app-main::-webkit-scrollbar-thumb:hover { background: rgba(255,255,255,.2); }
+        .app-main::-webkit-scrollbar { width: 12px; }
+        .app-main::-webkit-scrollbar-track { background: var(--scrollbar-track); }
+        .app-main::-webkit-scrollbar-thumb {
+            background: var(--scrollbar-thumb);
+            border: 3px solid var(--scrollbar-track);
+            border-radius: 6px;
+        }
+        .app-main::-webkit-scrollbar-thumb:hover { background: var(--scrollbar-thumb-hover); }
         .content-wrapper { /* compatibility shim */ }
 
         /* ── Cards ── */

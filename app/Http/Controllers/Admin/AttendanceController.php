@@ -74,8 +74,10 @@ class AttendanceController extends Controller
                 continue;
             }
 
-            // Full ZKTeco ATTLOG rows store Verify before Status; short rows omit Verify.
-            $status = trim($parts[count($parts) >= 4 ? 3 : 2] ?? '0');
+            $status = trim($parts[2] ?? '0');
+            if (count($parts) >= 4 && ! in_array($status, ['0', '1'], true)) {
+                $status = trim($parts[3]);
+            }
             if ($status !== '' && ! is_numeric($status)) {
                 $skippedLines++;
                 continue;
@@ -105,9 +107,8 @@ class AttendanceController extends Controller
         $device = isset($validated['device_id'])
             ? BiometricDevice::findOrFail($validated['device_id'])
             : null;
-        $source = $device?->name ?? 'DAT Import';
         $processed = DB::transaction(
-            fn () => $attendanceService->processImportedLogs($source, $logs)
+            fn () => $attendanceService->processImportedLogs($logs, $device?->name)
         );
 
         if ($processed === 0) {
@@ -133,7 +134,16 @@ class AttendanceController extends Controller
 
     public function hrAdmin(Request $request, AttendanceAbsenceReconciler $absenceReconciler)
     {
-        $this->queueLatestAttendanceReplay();
+        $perPageOptions = [10, 20, 50, 100];
+        $perPageInput = $request->query('per_page', '100');
+        abort_unless(
+            is_scalar($perPageInput) && in_array((string) $perPageInput, array_map('strval', $perPageOptions), true),
+            422,
+            'Choose 10, 20, 50, or 100 records per page.'
+        );
+        $perPage = (int) $perPageInput;
+
+        $this->queueAttendanceReplay();
 
         $dateFrom = $request->get('date_from', now()->startOfMonth()->toDateString());
         $dateTo = $request->get('date_to', now()->toDateString());
@@ -210,9 +220,9 @@ class AttendanceController extends Controller
         $otherCount = $totalCount - $presentCount - $lateCount - $overtimeCount - $undertimeCount - $leaveCount - $absentCount;
 
         $attendances = new LengthAwarePaginator(
-            $attendances->forPage((int) $request->get('page', 1), 100)->values(),
+            $attendances->forPage((int) $request->get('page', 1), $perPage)->values(),
             $totalCount,
-            100,
+            $perPage,
             (int) $request->get('page', 1),
             ['path' => $request->url(), 'query' => $request->query()]
         );
@@ -228,6 +238,8 @@ class AttendanceController extends Controller
             'calendarDays',
             'calendarLeadingDays',
             'totalCount',
+            'perPage',
+            'perPageOptions',
             'presentCount',
             'lateCount',
             'overtimeCount',
@@ -238,7 +250,7 @@ class AttendanceController extends Controller
         ));
     }
 
-    private function queueLatestAttendanceReplay(): void
+    private function queueAttendanceReplay(?string $from = null, ?string $to = null): void
     {
         $devices = BiometricDevice::query()
             ->where('is_active', true)
@@ -248,19 +260,32 @@ class AttendanceController extends Controller
 
         foreach ($devices as $device) {
             $throttleKey = "zkteco.attlog-auto-refresh.{$device->serial_number}";
-            if (! Cache::add($throttleKey, true, now()->addMinutes(10))) {
+            $hasExplicitRange = $from !== null || $to !== null;
+            if (! $hasExplicitRange && ! Cache::add($throttleKey, true, now()->addMinutes(10))) {
                 continue;
             }
 
+            Cache::put($throttleKey, true, now()->addMinutes(10));
             Cache::put(
                 "zkteco.attlog-replay.{$device->serial_number}",
                 [
-                    'from' => now()->subDays(7)->toDateString(),
-                    'to' => now()->toDateString(),
+                    'from' => $this->attendanceReplayStartDate($from, $to),
+                    'to' => Carbon::parse($to ?? now())->toDateString(),
                 ],
                 now()->addDay()
             );
         }
+    }
+
+    private function attendanceReplayStartDate(?string $from, ?string $to): string
+    {
+        $toDate = Carbon::parse($to ?? now())->startOfDay();
+        $fromDate = Carbon::parse($from ?? $toDate->copy()->subDays(7))->startOfDay();
+        $earliestAllowedDate = $toDate->copy()->subDays(30);
+
+        return $fromDate->lt($earliestAllowedDate)
+            ? $earliestAllowedDate->toDateString()
+            : $fromDate->toDateString();
     }
 
     /**
@@ -283,6 +308,7 @@ class AttendanceController extends Controller
         $dateFrom = $request->get('date_from', now()->startOfMonth()->toDateString());
         $dateTo = $request->get('date_to', now()->toDateString());
         $dateTo = min(Carbon::parse($dateTo)->toDateString(), Carbon::today()->toDateString());
+        $this->queueAttendanceReplay($dateFrom, $dateTo);
         $absenceReconciler->reconcile($dateFrom, $dateTo);
         $employeeId = $request->get('employee_id');
 
@@ -414,6 +440,216 @@ class AttendanceController extends Controller
         }
 
         return back()->with('success', 'Attendance saved.');
+    }
+
+    public function edit(Attendance $attendance)
+    {
+        $attendance->load('employee');
+
+        return view('admin.attendance.edit', compact('attendance'));
+    }
+
+    public function fillMissingForm(Request $request, Attendance $attendance)
+    {
+        abort_if($attendance->check_in_time !== null && $attendance->check_out_time !== null, 404);
+
+        $attendance->load('employee');
+        $filters = $this->attendanceReportFilters($request);
+
+        return view('admin.attendance.fill_missing', compact('attendance', 'filters'));
+    }
+
+    public function storeMissingTimes(Request $request, Attendance $attendance)
+    {
+        abort_if($attendance->check_in_time !== null && $attendance->check_out_time !== null, 404);
+
+        $attendanceDate = $attendance->attendance_date->toDateString();
+        $data = $request->validate([
+            'check_out_date' => ['nullable', 'date', 'after_or_equal:'.$attendanceDate],
+            'check_in_time' => 'nullable|date_format:H:i,H:i:s',
+            'check_out_time' => 'nullable|date_format:H:i,H:i:s',
+        ]);
+        $filters = $this->attendanceReportFilters($request);
+
+        $newTimes = [];
+        foreach (['check_in_time', 'check_out_time'] as $timeField) {
+            if (empty($data[$timeField])) {
+                continue;
+            }
+
+            if ($attendance->{$timeField} !== null) {
+                throw ValidationException::withMessages([
+                    $timeField => 'This punch is already recorded and cannot be changed here.',
+                ]);
+            }
+
+            $newTimes[$timeField] = Carbon::parse($data[$timeField])->format('H:i:s');
+        }
+
+        if ($newTimes === []) {
+            $missingField = $attendance->check_in_time === null ? 'check_in_time' : 'check_out_time';
+            throw ValidationException::withMessages([
+                $missingField => 'Enter a time to fill at least one missing punch.',
+            ]);
+        }
+
+        $checkInTime = $newTimes['check_in_time'] ?? $attendance->check_in_time;
+        $checkOutTime = $newTimes['check_out_time'] ?? $attendance->check_out_time;
+        $checkOutDate = $attendance->check_out_time !== null
+            ? ($attendance->check_out_date?->toDateString() ?? $attendanceDate)
+            : (isset($newTimes['check_out_time'])
+                ? Carbon::parse($data['check_out_date'] ?? $attendanceDate)->toDateString()
+                : null);
+
+        if (
+            $checkOutDate === $attendanceDate
+            && ! empty($checkInTime)
+            && ! empty($checkOutTime)
+            && $checkOutTime <= $checkInTime
+        ) {
+            throw ValidationException::withMessages([
+                'check_out_time' => 'Check-out must be after check-in. For overnight shifts, choose a later check-out date.',
+            ]);
+        }
+
+        $status = $attendance->status === 'Overtime'
+            ? 'Overtime'
+            : Attendance::statusForTimes($checkInTime, $checkOutTime, $attendanceDate, $checkOutDate);
+        $overtimeReason = $status === 'Overtime' ? $attendance->overtime_reason : null;
+        if (
+            $status !== 'Overtime'
+            && ! in_array($status, ['Absent', 'Leave'], true)
+            && Attendance::isOvertimeCheckout($checkOutTime)
+        ) {
+            $status = 'Overtime';
+            $overtimeReason = 'Auto-detected from checkout time.';
+        }
+
+        $attendance->forceFill([
+            'check_in_time' => $checkInTime,
+            'check_out_date' => $checkOutDate,
+            'check_out_time' => $checkOutTime,
+            'status' => $status,
+            'source' => 'Manual',
+            'overtime_reason' => $overtimeReason,
+            'overtime_approval_status' => $status === 'Overtime' ? 'Pending' : null,
+            'overtime_approval_reason' => null,
+            'overtime_approved_by' => null,
+            'overtime_approved_at' => null,
+        ])->save();
+
+        if (class_exists('\App\Models\ActivityLog')) {
+            \App\Models\ActivityLog::create([
+                'user_id' => Auth::id(),
+                'action' => 'fill_missing_attendance_time',
+                'model' => 'Attendance',
+                'model_id' => $attendance->id,
+                'description' => "Filled missing punch time on attendance record {$attendance->id}.",
+            ]);
+        }
+
+        return redirect()
+            ->route('admin.attendance.hr-admin', $filters)
+            ->with('success', 'Missing attendance time saved.');
+    }
+
+    public function update(Request $request, Attendance $attendance)
+    {
+        $attendanceDate = $attendance->attendance_date->toDateString();
+        $data = $request->validate([
+            'check_out_date' => ['nullable', 'date', 'after_or_equal:'.$attendanceDate],
+            'check_in_time' => 'nullable|date_format:H:i,H:i:s',
+            'check_out_time' => 'nullable|date_format:H:i,H:i:s',
+            'status' => 'required|in:Present,Late,Absent,Half Day,Leave,Overtime,Undertime',
+            'notes' => 'nullable|string',
+            'overtime_reason' => 'nullable|string|required_if:status,Overtime',
+        ]);
+
+        foreach (['check_in_time', 'check_out_time'] as $timeField) {
+            if (! empty($data[$timeField])) {
+                $data[$timeField] = Carbon::parse($data[$timeField])->format('H:i:s');
+            }
+        }
+
+        $checkOutDate = ! empty($data['check_out_time'])
+            ? Carbon::parse($data['check_out_date'] ?? $attendanceDate)->toDateString()
+            : null;
+
+        if (
+            $checkOutDate === $attendanceDate
+            && ! empty($data['check_in_time'])
+            && ! empty($data['check_out_time'])
+            && $data['check_out_time'] <= $data['check_in_time']
+        ) {
+            return back()
+                ->withErrors(['check_out_time' => 'Check-out must be after check-in. For overnight shifts, choose a later check-out date.'])
+                ->withInput();
+        }
+
+        $status = $data['status'];
+        if (
+            ! in_array($status, ['Leave', 'Overtime'], true)
+            && (! empty($data['check_in_time']) || ! empty($data['check_out_time']))
+        ) {
+            $status = Attendance::statusForTimes(
+                $data['check_in_time'] ?? null,
+                $data['check_out_time'] ?? null,
+                $attendanceDate,
+                $checkOutDate
+            );
+        }
+
+        $overtime = $status === 'Overtime';
+        $overtimeReason = $overtime ? ($data['overtime_reason'] ?? null) : null;
+        if (
+            ! $overtime
+            && ! in_array($status, ['Absent', 'Leave'], true)
+            && Attendance::isOvertimeCheckout($data['check_out_time'] ?? null)
+        ) {
+            $status = 'Overtime';
+            $overtime = true;
+            $overtimeReason = 'Auto-detected from checkout time.';
+        }
+
+        $attendance->forceFill([
+            'check_out_date' => $checkOutDate,
+            'check_in_time' => $data['check_in_time'] ?? null,
+            'check_out_time' => $data['check_out_time'] ?? null,
+            'status' => $status,
+            'source' => 'Manual',
+            'notes' => $data['notes'] ?? null,
+            'overtime_reason' => $overtimeReason,
+            'overtime_approval_status' => $overtime ? 'Pending' : null,
+            'overtime_approval_reason' => null,
+            'overtime_approved_by' => null,
+            'overtime_approved_at' => null,
+        ])->save();
+
+        if (class_exists('\App\Models\ActivityLog')) {
+            \App\Models\ActivityLog::create([
+                'user_id' => Auth::id(),
+                'action' => 'update_attendance',
+                'model' => 'Attendance',
+                'model_id' => $attendance->id,
+                'description' => "Manually updated attendance record {$attendance->id}.",
+            ]);
+        }
+
+        return redirect()
+            ->route('admin.attendance.index', ['date' => $attendanceDate])
+            ->with('success', 'Attendance record updated.');
+    }
+
+    private function attendanceReportFilters(Request $request): array
+    {
+        return $request->validate([
+            'date_from' => 'nullable|date',
+            'date_to' => 'nullable|date',
+            'employee_id' => 'nullable|exists:employees,id',
+            'status' => 'nullable|in:Present,Late,Overtime,Undertime,Absent,Leave,Half Day',
+            'page' => 'nullable|integer|min:1',
+            'per_page' => 'nullable|integer|in:10,20,50,100',
+        ]);
     }
 
     public function destroy(Attendance $attendance)
