@@ -114,7 +114,7 @@ class HrAdminDtrAccessTest extends TestCase
         ]);
     }
 
-    public function test_hr_admin_can_choose_supported_attendance_page_sizes(): void
+    public function test_hr_admin_defaults_to_ten_rows_and_can_choose_page_sizes(): void
     {
         $role = Role::create([
             'name' => 'HR Admin',
@@ -146,6 +146,14 @@ class HrAdminDtrAccessTest extends TestCase
             'date_to' => '2026-10-21',
             'employee_id' => $employee->id,
         ];
+
+        $defaultResponse = $this->actingAs($user)
+            ->get(route('admin.attendance.hr-admin', $filters))
+            ->assertOk()
+            ->assertSee('value="10" selected', false);
+
+        $this->assertSame(10, $defaultResponse->viewData('attendances')->perPage());
+        $this->assertCount(10, $defaultResponse->viewData('attendances')->items());
 
         foreach ([10 => 10, 20 => 20, 50 => 21, 100 => 21] as $pageSize => $expectedCount) {
             $response = $this->actingAs($user)

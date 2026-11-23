@@ -377,7 +377,8 @@
 
 <style>
     .attendance-page {
-        max-width: 1320px;
+        width: 100%;
+        max-width: none;
         margin-left: auto;
         margin-right: auto;
     }
@@ -1038,6 +1039,144 @@
         }
 
         .ot-review-form {
+            width: 100%;
+            max-width: none;
+            gap: 4px;
+        }
+    }
+
+    @media (min-width: 1600px) {
+        .attendance-table-scroll {
+            overflow-x: hidden;
+        }
+
+        .hr-attendance-table {
+            width: 100%;
+            min-width: 0;
+            table-layout: fixed;
+        }
+
+        .hr-attendance-table th,
+        .hr-attendance-table td {
+            min-width: 0;
+            padding: .45rem .35rem;
+            font-size: .8rem;
+            overflow-wrap: anywhere;
+        }
+
+        .hr-attendance-table thead th {
+            font-size: .72rem;
+        }
+
+        .hr-attendance-table th:nth-child(1),
+        .hr-attendance-table td:nth-child(1) {
+            width: 15%;
+        }
+
+        .hr-attendance-table th:nth-child(2),
+        .hr-attendance-table td:nth-child(2) {
+            width: 8%;
+            white-space: normal;
+        }
+
+        .hr-attendance-table th:nth-child(3),
+        .hr-attendance-table td:nth-child(3),
+        .hr-attendance-table th:nth-child(5),
+        .hr-attendance-table td:nth-child(5) {
+            width: 9%;
+            white-space: normal;
+        }
+
+        .hr-attendance-table th:nth-child(4),
+        .hr-attendance-table td:nth-child(4),
+        .hr-attendance-table th:nth-child(6),
+        .hr-attendance-table td:nth-child(6) {
+            width: 7%;
+            white-space: normal;
+        }
+
+        .hr-attendance-table th:nth-child(7),
+        .hr-attendance-table td:nth-child(7) {
+            width: 8%;
+        }
+
+        .hr-attendance-table th:nth-child(8),
+        .hr-attendance-table td:nth-child(8) {
+            width: 14%;
+        }
+
+        .hr-attendance-table th:nth-child(9),
+        .hr-attendance-table td:nth-child(9) {
+            width: 8%;
+        }
+
+        .hr-attendance-table th:nth-child(10),
+        .hr-attendance-table td:nth-child(10) {
+            width: 11%;
+        }
+
+        .hr-attendance-table th:nth-child(11),
+        .hr-attendance-table td:nth-child(11) {
+            width: 4%;
+        }
+
+        .hr-attendance-table .employee-name {
+            white-space: normal;
+            overflow-wrap: anywhere;
+        }
+
+        .hr-attendance-table .employee-department {
+            display: none;
+        }
+
+        .hr-attendance-table .status-cell,
+        .hr-attendance-table .ot-review-col,
+        .hr-attendance-table .attendance-source,
+        .hr-attendance-table .attendance-actions {
+            min-width: 0;
+        }
+
+        .hr-attendance-table .attendance-source {
+            white-space: normal;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .hr-attendance-table .attendance-actions {
+            width: 4%;
+        }
+
+        .hr-attendance-table .attendance-fill-button {
+            width: 32px;
+            height: 32px;
+        }
+
+        .hr-attendance-table .absence-status-form {
+            max-width: 100%;
+        }
+
+        .hr-attendance-table .absence-status-form .status-select {
+            flex-basis: 50px;
+            width: 50px;
+        }
+
+        .hr-attendance-table .absence-status-form .status-select-leave {
+            flex-basis: 58px;
+            width: 58px;
+        }
+
+        .hr-attendance-table .absence-status-form .status-save-button {
+            flex-basis: 18px;
+            width: 18px;
+            height: 21px;
+        }
+
+        .hr-attendance-table .ot-review-col {
+            padding-left: .3rem !important;
+            padding-right: .3rem !important;
+        }
+
+        .hr-attendance-table .ot-review-form {
             width: 100%;
             max-width: none;
             gap: 4px;

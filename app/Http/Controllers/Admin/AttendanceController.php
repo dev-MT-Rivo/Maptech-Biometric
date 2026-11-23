@@ -135,7 +135,7 @@ class AttendanceController extends Controller
     public function hrAdmin(Request $request, AttendanceAbsenceReconciler $absenceReconciler)
     {
         $perPageOptions = [10, 20, 50, 100];
-        $perPageInput = $request->query('per_page', '100');
+        $perPageInput = $request->query('per_page', '10');
         abort_unless(
             is_scalar($perPageInput) && in_array((string) $perPageInput, array_map('strval', $perPageOptions), true),
             422,

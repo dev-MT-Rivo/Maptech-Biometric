@@ -218,7 +218,34 @@
         body.sidebar-collapsed .app-sidebar { width: 60px; }
         body.sidebar-collapsed .nav-text { opacity: 0; width: 0; overflow: hidden; }
         body.sidebar-collapsed .sidebar-section-label { opacity: 0; }
-        body.sidebar-collapsed .app-sidebar .nav-link { justify-content: center; }
+        body.sidebar-collapsed .app-sidebar .nav-link {
+            position: relative;
+            display: flex;
+            width: 100%;
+            min-width: 0;
+            height: 40px;
+            justify-content: center;
+            padding-left: 0;
+            padding-right: 0;
+        }
+        body.sidebar-collapsed .app-sidebar .sidebar-inner {
+            width: 100%;
+            min-width: 0;
+            padding-left: 0;
+            padding-right: 0;
+        }
+        body.sidebar-collapsed .app-sidebar .nav-item {
+            width: 100%;
+            min-width: 0;
+        }
+        body.sidebar-collapsed .app-sidebar .nav-link i {
+            position: absolute;
+            left: 50%;
+            width: 36px;
+            min-width: 36px;
+            margin: 0;
+            transform: translateX(-50%);
+        }
 
         /* ── Main content ── */
         .app-main {
