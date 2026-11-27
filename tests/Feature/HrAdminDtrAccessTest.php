@@ -42,7 +42,7 @@ class HrAdminDtrAccessTest extends TestCase
             ->assertDontSee('Roles');
     }
 
-    public function test_hr_admin_can_fill_missing_punches_without_overwriting_existing_times(): void
+    public function test_hr_admin_cannot_access_removed_fill_missing_time_feature(): void
     {
         $role = Role::create([
             'name' => 'HR Admin',
@@ -73,45 +73,18 @@ class HrAdminDtrAccessTest extends TestCase
         $this->actingAs($user)
             ->get(route('admin.attendance.hr-admin', $filters))
             ->assertOk()
-            ->assertSee('aria-label="Fill missing time"', false)
-            ->assertDontSee('Fill missing time</a>', false);
+            ->assertDontSee('Fill missing time')
+            ->assertDontSee('<th class="attendance-actions">Actions</th>', false);
 
         $this->actingAs($user)
-            ->get(route('admin.attendance.fill-missing', ['attendance' => $attendance] + $filters))
-            ->assertOk()
-            ->assertSee('already recorded')
-            ->assertSee('Check Out');
+            ->get('/admin/attendance/'.$attendance->id.'/fill-missing')
+            ->assertNotFound();
 
         $this->actingAs($user)
-            ->post(route('admin.attendance.fill-missing.store', $attendance), $filters + [
-                'check_in_time' => '09:00:00',
-                'check_out_time' => '17:00:00',
-            ])
-            ->assertSessionHasErrors('check_in_time');
-
-        $this->assertDatabaseHas('attendances', [
-            'id' => $attendance->id,
-            'check_in_time' => '08:00:00',
-            'check_out_time' => null,
-            'source' => 'ZKTeco',
-        ]);
-
-        $this->actingAs($user)
-            ->post(route('admin.attendance.fill-missing.store', $attendance), $filters + [
+            ->post('/admin/attendance/'.$attendance->id.'/fill-missing', [
                 'check_out_time' => '15:59:59',
             ])
-            ->assertRedirect(route('admin.attendance.hr-admin', $filters))
-            ->assertSessionHas('success', 'Missing attendance time saved.');
-
-        $this->assertDatabaseCount('attendances', 1);
-        $this->assertDatabaseHas('attendances', [
-            'id' => $attendance->id,
-            'check_in_time' => '08:00:00',
-            'check_out_time' => '15:59:59',
-            'check_out_date' => '2026-10-09 00:00:00',
-            'status' => 'Undertime',
-            'source' => 'Manual',
-        ]);
+            ->assertNotFound();
     }
 
     public function test_hr_admin_defaults_to_ten_rows_and_can_choose_page_sizes(): void

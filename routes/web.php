@@ -74,10 +74,6 @@ Route::middleware(['auth'])->prefix('admin')->name('admin.')->group(function () 
 
         Route::get('attendance/hr-admin', [AttendanceController::class, 'hrAdmin'])->name('attendance.hr-admin');
         Route::get('attendance/receipt', [AttendanceController::class, 'receipt'])->name('attendance.receipt');
-        Route::get('attendance/{attendance}/fill-missing', [AttendanceController::class, 'fillMissingForm'])
-            ->name('attendance.fill-missing');
-        Route::post('attendance/{attendance}/fill-missing', [AttendanceController::class, 'storeMissingTimes'])
-            ->name('attendance.fill-missing.store');
     });
 
     // Quick attendance entry and changes are reserved for Super Admin.

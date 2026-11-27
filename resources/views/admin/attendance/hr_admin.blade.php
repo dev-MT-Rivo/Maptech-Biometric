@@ -256,7 +256,6 @@
                         <th class="ot-review-col">OT Review</th>
                         <th class="attendance-source">Source</th>
                         <th>Absence Reflection</th>
-                        <th class="attendance-actions">Actions</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -348,19 +347,10 @@
                             </td>
                             <td class="attendance-source" title="{{ $attendance->source ?? '-' }}">{{ $attendance->source ?? '-' }}</td>
                             <td>{{ $attendance->status === 'Absent' ? ($attendance->absence_reflection ?: 'Not submitted') : '—' }}</td>
-                            <td class="attendance-actions">
-                                @if(is_null($attendance->check_in_time) || is_null($attendance->check_out_time))
-                                    <a href="{{ route('admin.attendance.fill-missing', ['attendance' => $attendance] + request()->only(['date_from', 'date_to', 'employee_id', 'status', 'page', 'per_page'])) }}" class="btn btn-sm btn-outline-primary attendance-fill-button" aria-label="Fill missing time" title="Fill missing time">
-                                        <i class="fas fa-edit" aria-hidden="true"></i>
-                                    </a>
-                                @else
-                                    <span class="text-muted">—</span>
-                                @endif
-                            </td>
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="11" class="text-center text-muted py-4">No attendance records found for the selected filters.</td>
+                            <td colspan="10" class="text-center text-muted py-4">No attendance records found for the selected filters.</td>
                         </tr>
                     @endforelse
                 </tbody>
@@ -695,26 +685,6 @@
         display: none;
     }
 
-    .hr-attendance-table .attendance-actions {
-        width: 80px;
-        min-width: 80px;
-        white-space: nowrap;
-        text-align: center;
-    }
-
-    .hr-attendance-table .attendance-actions .btn {
-        white-space: nowrap;
-    }
-
-    .hr-attendance-table .attendance-fill-button {
-        display: inline-flex;
-        width: 40px;
-        height: 40px;
-        align-items: center;
-        justify-content: center;
-        padding: 0;
-    }
-
     .status-cell {
         min-width: 174px;
         text-align: center;
@@ -1028,16 +998,6 @@
             height: 21px;
         }
 
-        .hr-attendance-table .attendance-actions {
-            width: 7%;
-            text-align: center;
-        }
-
-        .hr-attendance-table .attendance-fill-button {
-            width: 36px;
-            height: 36px;
-        }
-
         .ot-review-form {
             width: 100%;
             max-width: none;
@@ -1131,8 +1091,7 @@
 
         .hr-attendance-table .status-cell,
         .hr-attendance-table .ot-review-col,
-        .hr-attendance-table .attendance-source,
-        .hr-attendance-table .attendance-actions {
+        .hr-attendance-table .attendance-source {
             min-width: 0;
         }
 
@@ -1140,15 +1099,6 @@
             white-space: normal;
             overflow: hidden;
             text-overflow: ellipsis;
-        }
-
-        .hr-attendance-table .attendance-actions {
-            width: 4%;
-        }
-
-        .hr-attendance-table .attendance-fill-button {
-            width: 32px;
-            height: 32px;
         }
 
         .hr-attendance-table .absence-status-form {

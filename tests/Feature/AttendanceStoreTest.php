@@ -88,7 +88,7 @@ class AttendanceStoreTest extends TestCase
             ->assertSessionHasErrors('check_in_time');
     }
 
-    public function test_super_admin_can_fill_missing_times_on_an_existing_attendance_record(): void
+    public function test_super_admin_can_edit_an_existing_attendance_record_with_missing_times(): void
     {
         $role = Role::create([
             'name' => 'Super Admin',
