@@ -18,7 +18,7 @@
             </div>
         </div>
         <div class="col-12 col-xl-8 mt-0">
-            <form method="GET" action="{{ route('admin.attendance.hr-admin') }}" class="attendance-toolbar">
+            <form method="GET" action="{{ route('admin.attendance.hr-admin') }}" class="attendance-toolbar" data-auto-submit-on-change>
                 <div class="toolbar-bar">
                     <input type="date" name="date_from" value="{{ $dateFrom }}" class="form-control">
                     <input type="date" name="date_to" value="{{ $dateTo }}" class="form-control">
@@ -47,11 +47,10 @@
                             @endforeach
                         </select>
                     </div>
-                    <button type="submit" class="btn btn-primary">Filter</button>
                 </div>
 
                 <div class="toolbar-bar toolbar-bar-print">
-                    <span class="toolbar-chip">Print</span>
+                    <span class="toolbar-heading">Print</span>
                     <a class="btn btn-outline-primary"
                        href="{{ route('admin.attendance.receipt', ['scope' => 'all', 'date_from' => $dateFrom, 'date_to' => $dateTo]) }}"
                        target="_blank" rel="noopener">
@@ -414,7 +413,7 @@
 
     .toolbar-bar {
         display: grid;
-        grid-template-columns: minmax(120px, 1fr) minmax(120px, 1fr) minmax(160px, 1.3fr) minmax(105px, .8fr) minmax(130px, .9fr) auto;
+        grid-template-columns: minmax(120px, 1fr) minmax(120px, 1fr) minmax(160px, 1.3fr) minmax(105px, .8fr) minmax(130px, .9fr);
         gap: 8px;
         align-items: center;
         padding: 8px;
@@ -424,7 +423,7 @@
     }
 
     .toolbar-bar-print {
-        grid-template-columns: auto auto auto;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
         background: #f8fafc;
     }
 
@@ -518,17 +517,13 @@
         padding-top: 12px;
     }
 
-    .toolbar-chip {
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        height: 36px;
-        padding: 0 10px;
-        border-radius: 8px;
-        background: #e5e7eb;
-        color: #1f2937;
-        font-size: .78rem;
+    .toolbar-heading {
+        display: block;
+        grid-column: 1 / -1;
+        color: #64748b;
+        font-size: .72rem;
         font-weight: 700;
+        text-align: center;
         text-transform: uppercase;
         letter-spacing: .06em;
         white-space: nowrap;
@@ -1142,9 +1137,8 @@
         background: #0f172a;
     }
 
-    body.dark-mode .toolbar-chip {
-        background: #2a3f5a;
-        color: #cbd5e1;
+    body.dark-mode .toolbar-heading {
+        color: #94a3b8;
     }
 
     body.dark-mode .report-preview {
@@ -1246,7 +1240,7 @@
             grid-template-columns: repeat(2, minmax(0, 1fr));
         }
 
-        .toolbar-bar-print .toolbar-chip {
+        .toolbar-bar-print .toolbar-heading {
             grid-column: 1 / -1;
         }
 
@@ -1261,7 +1255,7 @@
             grid-template-columns: 1fr;
         }
 
-        .toolbar-chip {
+        .toolbar-heading {
             width: fit-content;
         }
     }
@@ -1276,6 +1270,11 @@
 
 @section('scripts')
 <script>
+    const attendanceFilterForm = document.querySelector('[data-auto-submit-on-change]');
+    attendanceFilterForm?.querySelectorAll('input, select').forEach((field) => {
+        field.addEventListener('change', () => attendanceFilterForm.requestSubmit());
+    });
+
     document.querySelectorAll('.status-select').forEach((select) => {
         const form = select.closest('.absence-status-form');
         const saveButton = form?.querySelector('.status-save-button');

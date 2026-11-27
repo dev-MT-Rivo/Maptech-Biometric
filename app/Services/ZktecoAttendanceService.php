@@ -11,16 +11,28 @@ use Illuminate\Support\Arr;
 
 class ZktecoAttendanceService
 {
-    public function processLogs(BiometricDevice $device, array $logs): int
+    public function __construct(private BiometricLogRecorder $logRecorder)
     {
+    }
+
+    public function processLogs(BiometricDevice $device, array $logs, string $ingestSource = 'device_pull'): int
+    {
+        $this->logRecorder->recordLogs($logs, $ingestSource, $device, $device->name);
         $processed = $this->processRecords($device->name, $logs, true);
         $device->forceFill(['last_synced_at' => now()])->save();
 
         return $processed;
     }
 
-    public function processImportedLogs(array $logs, ?string $preferredDeviceSource = null): int
+    public function processImportedLogs(
+        array $logs,
+        ?string $preferredDeviceSource = null,
+        ?BiometricDevice $device = null,
+        ?string $fileName = null
+    ): int
     {
+        $this->logRecorder->recordLogs($logs, 'dat_import', $device, $fileName);
+
         return $this->processRecords('DAT Import', $logs, true, $preferredDeviceSource);
     }
 
@@ -73,6 +85,11 @@ class ZktecoAttendanceService
         $processed = 0;
 
         foreach ($records as $log) {
+            $event = $log['status'] ?? $log['event'] ?? $log['type'] ?? null;
+            if (is_numeric($event) && ! in_array((string) (int) $event, ['0', '1'], true)) {
+                continue;
+            }
+
             $employee = $this->resolveEmployee($log);
             if (! $employee) {
                 continue;

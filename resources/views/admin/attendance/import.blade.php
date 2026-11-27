@@ -26,9 +26,11 @@
             <div>
                 <h2 class="h6 mb-1">Import complete</h2>
                 <p class="text-muted small mb-0">
+                    {{ number_format(session('import_result.logs')) }} biometric log(s) saved
+                    ·
                     {{ number_format(session('import_result.processed')) }} punches imported
                     @if(session('import_result.skipped'))
-                        · {{ number_format(session('import_result.skipped')) }} rows skipped (unmatched or invalid)
+                        · {{ number_format(session('import_result.skipped')) }} rows not applied to attendance (unmatched, invalid, or non-punch status)
                     @endif
                     <br>
                     Attendance dates: {{ \Illuminate\Support\Carbon::parse(session('import_result.date_from'))->format('M d, Y') }}
@@ -93,8 +95,8 @@
                         </div>
                         <div class="attendance-import-format">
                             <div class="small fw-semibold mb-2">Expected row format</div>
-                            <code>PIN&nbsp;&nbsp;&nbsp;&nbsp;DateTime&nbsp;&nbsp;&nbsp;&nbsp;Status&nbsp;&nbsp;&nbsp;&nbsp;Verify&nbsp;&nbsp;&nbsp;&nbsp;WorkCode</code>
-                            <div class="text-muted small mt-2">The importer detects Status before or after Verify. Status 0 = check-in and 1 = check-out.</div>
+                            <code>PIN&nbsp;&nbsp;&nbsp;&nbsp;DateTime&nbsp;&nbsp;&nbsp;&nbsp;Verify&nbsp;&nbsp;&nbsp;&nbsp;Status&nbsp;&nbsp;&nbsp;&nbsp;WorkCode&nbsp;&nbsp;&nbsp;&nbsp;Reserved</code>
+                            <div class="text-muted small mt-2">The importer accepts Status before or after Verify and keeps each source field. Punch status codes are interpreted in Biometrics Logs.</div>
                         </div>
                     </div>
                     <div class="attendance-import-footer">
@@ -112,7 +114,8 @@
                     <li>Employee PINs must match an employee ID, biometric ID, or employee-device mapping already in the system.</li>
                     <li>Check-in and check-out punches are combined into daily attendance records.</li>
                     <li>Re-importing the same file and source updates the existing records instead of creating duplicates.</li>
-                    <li>Unknown employee PINs and malformed rows are skipped and included in the import summary.</li>
+                    <li>Unknown employee PINs are retained in Biometrics Logs for review but do not update attendance.</li>
+                    <li>Malformed rows are skipped and included in the import summary.</li>
                 </ul>
             </div>
         </div>

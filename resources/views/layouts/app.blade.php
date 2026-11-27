@@ -858,6 +858,11 @@
                             <i class="fas fa-fingerprint"></i><span class="nav-text">Biometric Devices</span>
                         </a>
                     </li>
+                    <li class="nav-item">
+                        <a class="nav-link @if(request()->routeIs('admin.biometric-logs.*')) active @endif" href="{{ route('admin.biometric-logs.index') }}">
+                            <i class="fas fa-list-check"></i><span class="nav-text">Biometrics Logs</span>
+                        </a>
+                    </li>
                     @endif
                     @endif
 

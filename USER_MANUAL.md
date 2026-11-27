@@ -189,7 +189,13 @@ Available device actions on the details page:
 - view webhook URL and connection guide
 - monitor recent attendance feed
 
-### 6.10 Attendance
+### 6.10 Biometrics Logs
+
+Purpose: Review individual attendance punch records received through device push, webhook, or pull sync and uploaded ZKTeco ATTLOG files.
+
+The table preserves the ATTLOG fields PIN, DateTime, Verify, Status, WorkCode, and Reserved. Punch status codes 0–5 are shown as Check In, Check Out, Break Out, Break In, Overtime In, and Overtime Out. Records with unknown PINs remain visible as unmapped. Use the date, PIN, status, and source filters to find records.
+
+### 6.11 Attendance
 
 There are three attendance views:
 
@@ -228,7 +234,7 @@ Overtime workflow:
 - overtime may be marked manually or auto-detected from late checkout
 - overtime records can be approved or rejected with reason
 
-### 6.11 Company Profile
+### 6.12 Company Profile
 
 Purpose: Store organization information used across the system.
 
@@ -240,7 +246,7 @@ Fields:
 - website
 - logo
 
-### 6.12 System Settings
+### 6.13 System Settings
 
 Purpose: Manage system-wide key/value configuration.
 
@@ -261,7 +267,7 @@ Examples of stored settings:
 - device_server_port
 - webhook_base_url
 
-### 6.13 Activity Logs
+### 6.14 Activity Logs
 
 Purpose: Audit who changed what and when.
 

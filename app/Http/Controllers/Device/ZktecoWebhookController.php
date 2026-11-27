@@ -23,7 +23,7 @@ class ZktecoWebhookController extends Controller
             $logs = [$logs];
         }
 
-        $processed = $service->processLogs($device, $logs);
+        $processed = $service->processLogs($device, $logs, 'webhook');
 
         return response()->json([
             'success' => true,

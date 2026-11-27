@@ -148,11 +148,17 @@
             font-size: .78rem;
         }
 
+        .report-table {
+            width: 100%;
+            table-layout: fixed;
+        }
+
         .report-table td,
         .report-table th {
             vertical-align: middle;
             font-size: .92rem;
-            white-space: nowrap;
+            white-space: normal;
+            overflow-wrap: anywhere;
         }
 
         .signoff {
@@ -185,8 +191,8 @@
 
         @media print {
             @page {
-                size: A4 portrait;
-                margin: 12mm;
+                size: A4 landscape;
+                margin: 10mm;
             }
 
             body {
@@ -201,6 +207,10 @@
                 box-shadow: none;
                 border-radius: 0;
                 max-width: none;
+            }
+
+            .table-responsive {
+                overflow: visible !important;
             }
 
             .meta,
@@ -246,19 +256,26 @@
 
             .report-table {
                 border-collapse: collapse !important;
+                width: 100% !important;
+                table-layout: fixed !important;
+            }
+
+            .report-table thead {
+                display: table-header-group;
             }
 
             .report-table tbody tr {
-                height: 28px;
+                break-inside: avoid;
+                page-break-inside: avoid;
             }
 
             .report-table td,
             .report-table th {
-                height: 28px;
                 padding: 4px 6px !important;
                 font-size: .8rem;
                 line-height: 1.15;
-                white-space: nowrap;
+                white-space: normal !important;
+                overflow-wrap: anywhere;
             }
 
         }
@@ -359,18 +376,39 @@
         <div class="section-header">Attendance Detail</div>
         <div class="table-responsive">
             <table class="table table-bordered report-table mb-0">
+                <colgroup>
+                    @if(($scope ?? 'single') === 'all')
+                        <col style="width: 16%">
+                        <col style="width: 12%">
+                        <col style="width: 10%">
+                        <col style="width: 9%">
+                        <col style="width: 10%">
+                        <col style="width: 9%">
+                        <col style="width: 8%">
+                        <col style="width: 12%">
+                        <col style="width: 14%">
+                    @else
+                        <col style="width: 13%">
+                        <col style="width: 12%">
+                        <col style="width: 13%">
+                        <col style="width: 12%">
+                        <col style="width: 9%">
+                        <col style="width: 15%">
+                        <col style="width: 26%">
+                    @endif
+                </colgroup>
                 <thead>
                     <tr>
                         @if(($scope ?? 'single') === 'all')
-                            <th style="width: 24%">Employee</th>
-                            <th style="width: 12%">Employee ID</th>
+                            <th>Employee</th>
+                            <th>Employee ID</th>
                         @endif
-                        <th style="width: 18%">Check-in Date</th>
-                        <th style="width: 14%">Check In</th>
-                        <th style="width: 18%">Check-out Date</th>
-                        <th style="width: 14%">Check Out</th>
-                        <th style="width: 14%">Status</th>
-                        <th style="width: 14%">Source</th>
+                        <th>Check-in Date</th>
+                        <th>Check In</th>
+                        <th>Check-out Date</th>
+                        <th>Check Out</th>
+                        <th>Status</th>
+                        <th>Source</th>
                         <th>Absence Reflection</th>
                     </tr>
                 </thead>

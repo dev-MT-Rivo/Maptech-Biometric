@@ -7,6 +7,8 @@ use App\Models\Attendance;
 use App\Models\BiometricDevice;
 use App\Models\Employee;
 use App\Models\EmployeeDevice;
+use App\Services\BiometricLogRecorder;
+use App\Services\ZktecoAttlogParser;
 use App\Services\ZktecoAttendanceService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
@@ -67,7 +69,12 @@ class IclockController extends Controller
     /**
      * POST /iclock/cdata — device pushes attendance or enrollment records.
      */
-    public function postCdata(Request $request, ZktecoAttendanceService $attendanceService): Response
+    public function postCdata(
+        Request $request,
+        ZktecoAttendanceService $attendanceService,
+        ZktecoAttlogParser $attlogParser,
+        BiometricLogRecorder $logRecorder
+    ): Response
     {
         $sn = $request->query('SN', $request->query('sn', ''));
         $table = $request->query('table', $request->query('action', ''));
@@ -97,7 +104,7 @@ class IclockController extends Controller
         ) === 1;
 
         if (stripos($table, 'ATTLOG') !== false || stripos($body, 'ATTLOG') !== false || $containsAttendanceRows) {
-            $this->processAttendanceLogs($device, $body, $attendanceService);
+            $this->processAttendanceLogs($device, $body, $attendanceService, $attlogParser, $logRecorder);
         }
 
         // Device pushes enrollment user data
@@ -178,40 +185,30 @@ class IclockController extends Controller
     private function processAttendanceLogs(
         BiometricDevice $device,
         string $body,
-        ZktecoAttendanceService $attendanceService
+        ZktecoAttendanceService $attendanceService,
+        ZktecoAttlogParser $attlogParser,
+        BiometricLogRecorder $logRecorder
     ): void {
         $lines = preg_split('/\r\n|\n|\r/', $body);
+        $records = [];
         $processed = 0;
 
         foreach ($lines as $line) {
-            $line = trim($line);
-
-            // Skip header/meta lines
-            if ($line === '' || stripos($line, 'ATTLOG') !== false || str_starts_with($line, 'SN=')) {
-                continue;
+            $record = $attlogParser->parseLine($line);
+            if ($record !== null) {
+                $records[] = $record;
             }
+        }
 
-            // Tab-separated: PIN  Time  Status  Verify  WorkCode  Reserved
-            $parts = preg_split('/\t+/', $line);
-            if (count($parts) < 2) {
-                continue;
-            }
+        $logRecorder->recordLogs($records, 'adms_push', $device, $device->name);
 
-            $pin       = trim($parts[0]);
-            $timeStr   = trim($parts[1]);
-            $status = trim($parts[2] ?? '0');
-            if (count($parts) >= 4 && ! in_array($status, ['0', '1'], true)) {
-                $status = trim($parts[3]);
-            }
-            $status = (int) $status; // 0=check-in, 1=check-out
+        foreach ($records as $record) {
+            $pin = $record['pin'];
+            $ts = Carbon::parse($record['timestamp']);
+            $status = (int) $record['status'];
+            $timeStr = $record['timestamp'];
 
-            if ($pin === '' || $timeStr === '') {
-                continue;
-            }
-
-            try {
-                $ts = Carbon::parse($timeStr);
-            } catch (\Throwable) {
+            if (! in_array((string) $status, ['0', '1'], true)) {
                 continue;
             }
 

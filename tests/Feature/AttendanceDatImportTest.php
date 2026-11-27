@@ -44,10 +44,31 @@ class AttendanceDatImportTest extends TestCase
             ->assertRedirect(route('admin.attendance.import'))
             ->assertSessionHas('import_result', [
                 'processed' => 2,
+                'logs' => 3,
                 'skipped' => 2,
                 'date_from' => '2026-10-12',
                 'date_to' => '2026-10-12',
             ]);
+
+        $this->assertDatabaseCount('biometric_logs', 3);
+        $this->assertDatabaseHas('biometric_logs', [
+            'biometric_device_id' => $device->id,
+            'employee_id' => $employee->id,
+            'ingest_source' => 'dat_import',
+            'source_reference' => 'attendance.dat',
+            'pin' => '1001',
+            'occurred_at' => '2026-10-12 08:00:00',
+            'verification_code' => '24',
+            'status_code' => '0',
+            'work_code' => '1',
+            'reserved' => '0',
+            'raw_line' => "1001\t2026-10-12 08:00:00\t24\t0\t1\t0",
+        ]);
+        $this->assertDatabaseHas('biometric_logs', [
+            'employee_id' => null,
+            'pin' => 'UNKNOWN',
+            'status_code' => '0',
+        ]);
 
         $attendance = Attendance::where('employee_id', $employee->id)->firstOrFail();
         $this->assertSame('DAT Import', $attendance->source);
@@ -285,7 +306,7 @@ class AttendanceDatImportTest extends TestCase
             ->assertDontSee('00:14:14 AM');
     }
 
-    public function test_import_requires_a_dat_file_and_known_employee_pins(): void
+    public function test_import_requires_a_dat_file_and_archives_unknown_employee_pins(): void
     {
         $admin = $this->createSuperAdmin();
         $employee = $this->createEmployee();
@@ -305,9 +326,22 @@ class AttendanceDatImportTest extends TestCase
                     "UNKNOWN\t2026-10-12 09:00:00\t0"
                 ),
             ])
-            ->assertSessionHasErrors('file');
+            ->assertRedirect(route('admin.attendance.import'))
+            ->assertSessionHas('import_result', [
+                'processed' => 0,
+                'logs' => 1,
+                'skipped' => 1,
+                'date_from' => '2026-10-12',
+                'date_to' => '2026-10-12',
+            ]);
 
         $this->assertDatabaseMissing('attendances', ['employee_id' => $employee->id]);
+        $this->assertDatabaseHas('biometric_logs', [
+            'pin' => 'UNKNOWN',
+            'employee_id' => null,
+            'ingest_source' => 'dat_import',
+            'source_reference' => 'unknown.dat',
+        ]);
     }
 
     private function createSuperAdmin(): User

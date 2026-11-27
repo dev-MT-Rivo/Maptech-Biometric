@@ -7,6 +7,8 @@ use App\Models\Attendance;
 use App\Models\BiometricDevice;
 use App\Models\Employee;
 use App\Services\AttendanceAbsenceReconciler;
+use App\Services\BiometricLogRecorder;
+use App\Services\ZktecoAttlogParser;
 use App\Services\ZktecoAttendanceService;
 use Carbon\Carbon;
 use Illuminate\Pagination\LengthAwarePaginator;
@@ -41,7 +43,11 @@ class AttendanceController extends Controller
         return view('admin.attendance.import', compact('devices'));
     }
 
-    public function importDat(Request $request, ZktecoAttendanceService $attendanceService)
+    public function importDat(
+        Request $request,
+        ZktecoAttendanceService $attendanceService,
+        ZktecoAttlogParser $attlogParser
+    )
     {
         $validated = $request->validate([
             'file' => 'required|file|extensions:dat|max:10240',
@@ -63,39 +69,14 @@ class AttendanceController extends Controller
         $dates = [];
 
         foreach (preg_split('/\r\n|\n|\r/', $contents) as $line) {
-            $line = trim($line);
-            if ($line === '' || stripos($line, 'ATTLOG') !== false || str_starts_with($line, 'SN=')) {
-                continue;
-            }
-
-            $parts = preg_split('/\t+/', $line);
-            if (count($parts) < 2 || trim($parts[0]) === '' || trim($parts[1]) === '') {
+            $log = $attlogParser->parseLine($line);
+            if ($log === null) {
                 $skippedLines++;
                 continue;
             }
 
-            $status = trim($parts[2] ?? '0');
-            if (count($parts) >= 4 && ! in_array($status, ['0', '1'], true)) {
-                $status = trim($parts[3]);
-            }
-            if ($status !== '' && ! is_numeric($status)) {
-                $skippedLines++;
-                continue;
-            }
-
-            try {
-                $timestamp = Carbon::parse(trim($parts[1]));
-            } catch (\Throwable) {
-                $skippedLines++;
-                continue;
-            }
-
-            $logs[] = [
-                'pin' => trim($parts[0]),
-                'timestamp' => $timestamp->toDateTimeString(),
-                'status' => $status === '' ? 0 : (int) $status,
-            ];
-            $dates[] = $timestamp->toDateString();
+            $logs[] = $log;
+            $dates[] = Carbon::parse($log['timestamp'])->toDateString();
         }
 
         if ($logs === []) {
@@ -108,24 +89,28 @@ class AttendanceController extends Controller
             ? BiometricDevice::findOrFail($validated['device_id'])
             : null;
         $processed = DB::transaction(
-            fn () => $attendanceService->processImportedLogs($logs, $device?->name)
+            fn () => $attendanceService->processImportedLogs(
+                $logs,
+                $device?->name,
+                $device,
+                $file->getClientOriginalName()
+            )
         );
-
-        if ($processed === 0) {
-            throw ValidationException::withMessages([
-                'file' => 'No attendance was imported. Check that the file contains employee IDs or biometric IDs mapped in the system.',
-            ]);
-        }
 
         $skippedRows = $skippedLines + count($logs) - $processed;
         $dateFrom = min($dates);
         $dateTo = max($dates);
+        $success = "Saved ".count($logs)." biometric log(s) from {$file->getClientOriginalName()}.";
+        $success .= $processed > 0
+            ? " Imported {$processed} attendance punch(es)."
+            : ' No attendance punches matched an employee.';
 
         return redirect()
             ->route('admin.attendance.import')
-            ->with('success', "Imported {$processed} attendance punch(es) from {$file->getClientOriginalName()}.")
+            ->with('success', $success)
             ->with('import_result', [
                 'processed' => $processed,
+                'logs' => count($logs),
                 'skipped' => $skippedRows,
                 'date_from' => $dateFrom,
                 'date_to' => $dateTo,
