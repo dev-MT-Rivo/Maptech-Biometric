@@ -80,6 +80,8 @@ php artisan biometric:replay-attendance 1 2026-07-01 2026-07-31
 
 Replace `1` with the active push-mode device ID and use the required date range. The request is delivered on that device's next polls and expires after one day without polling. The device must retain the logs and be able to reach the server. Each device command covers at most 31 days; the command batches longer ranges automatically and does not clear device logs.
 
+To fetch the device's registered user IDs and names, open its page in **Admin → Biometric devices** and select **Fetch registered users**. The server queues `DATA QUERY USERINFO` and imports the response into **Device Users**, where unmatched users can be mapped to employees. You can also queue it from the project directory with `php artisan biometric:request-users 1`, replacing `1` with the active push-mode device ID. The terminal must support this ADMS command and be polling this server; only the PIN/ID and name are saved.
+
 For a device on the LAN, Laravel must listen on a LAN-reachable interface, and the configured server address must be the computer's current LAN IP (not `127.0.0.1` or `localhost`). For local development, start the server with:
 
 ```powershell

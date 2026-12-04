@@ -80,7 +80,7 @@ class IclockController extends Controller
         $table = $request->query('table', $request->query('action', ''));
 
         Log::info("ADMS: Data push SN={$sn} table={$table}", [
-            'body_excerpt' => substr($request->getContent(), 0, 500),
+            'body_length' => strlen($request->getContent()),
         ]);
 
         $device = $sn !== ''
@@ -123,9 +123,12 @@ class IclockController extends Controller
 
         // Device pushes enrollment user data
         if (
-            stripos($table, 'ENROLL_USER') !== false
+            stripos($table, 'USERINFO') !== false
+            || stripos($table, 'ENROLL_USER') !== false
+            || stripos($body, 'USERINFO') !== false
             || stripos($body, 'ENROLL_USER') !== false
             || preg_match('/(?:^|\R)USER\s+PIN=/i', $body)
+            || preg_match('/(?:^|\R)PIN=\S+/i', $body)
         ) {
             $this->processEnrollment($device, $body);
         }
@@ -157,6 +160,13 @@ class IclockController extends Controller
             }
 
             return response("OK\n", 200)->header('Content-Type', 'text/plain');
+        }
+
+        if (Cache::pull("zkteco.userinfo-query.{$sn}")) {
+            Log::info("ADMS: Requesting registered users from device {$device->name}.");
+
+            return response("C:1:DATA QUERY USERINFO\r\n", 200)
+                ->header('Content-Type', 'text/plain');
         }
 
         $replay = Cache::pull("zkteco.attlog-replay.{$sn}");
@@ -413,15 +423,18 @@ class IclockController extends Controller
 
         foreach ($lines as $line) {
             $line = trim($line);
-            if ($line === '' || stripos($line, 'ENROLL_USER') !== false) {
+            if ($line === '' || preg_match('/^(?:ENROLL_USER|USERINFO)\b/i', $line)) {
                 continue;
             }
 
             $pin = null;
             $userName = null;
-            if (preg_match('/^USER\s+PIN=(\S+)(?:\s+Name=(.*?))?(?:\s+Pri=|$)/i', $line, $matches)) {
+
+            if (preg_match('/(?:^|\s)PIN=([^\s\t]+)/i', $line, $matches)) {
                 $pin = trim($matches[1]);
-                $userName = trim($matches[2] ?? '');
+                if (preg_match('/(?:^|\s)Name=(.*?)(?=\s+(?:Pri|Privilege|Passwd|Card|Grp|TZ)=|\s*$)/i', $line, $nameMatches)) {
+                    $userName = trim($nameMatches[1]);
+                }
             } else {
                 $parts = preg_split('/\t+/', $line);
                 if (count($parts) >= 1) {
@@ -444,9 +457,7 @@ class IclockController extends Controller
                 $employee = $mapping->employee;
             }
 
-            if (! $employee) {
-                Log::info("ADMS: Storing unassigned device user PIN={$pin} for admin mapping.");
-            } elseif (empty($employee->biometric_id)) {
+            if ($employee && empty($employee->biometric_id)) {
                 $employee->forceFill(['biometric_id' => $pin])->save();
             }
 

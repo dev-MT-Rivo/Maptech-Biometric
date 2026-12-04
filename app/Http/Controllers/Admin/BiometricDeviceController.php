@@ -182,6 +182,20 @@ class BiometricDeviceController extends Controller
         return back()->with('success', $output ?: 'Historical attendance request queued.');
     }
 
+    public function requestUsers(BiometricDevice $biometricDevice)
+    {
+        $exitCode = Artisan::call('biometric:request-users', [
+            'device' => $biometricDevice->id,
+        ]);
+        $output = trim(Artisan::output());
+
+        if ($exitCode !== 0) {
+            return back()->withErrors(['users' => $output ?: 'The registered-user request could not be queued.']);
+        }
+
+        return back()->with('success', $output ?: 'Registered-user request queued.');
+    }
+
     /**
      * Enable push mode on the device.
      */

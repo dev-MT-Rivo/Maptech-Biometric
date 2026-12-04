@@ -290,8 +290,23 @@
     <!-- Device Users -->
     <div class="card shadow-sm mt-4">
         <div class="card-header bg-white border-bottom">
-            <h5 class="card-title mb-0"><i class="fas fa-users"></i> Device Users ({{ $deviceUsers->count() }})</h5>
+            <div class="d-flex justify-content-between align-items-center gap-2">
+                <h5 class="card-title mb-0"><i class="fas fa-users"></i> Device Users ({{ $deviceUsers->count() }})</h5>
+                @if($biometricDevice->sync_mode === 'push')
+                <form method="POST" action="{{ route('admin.biometric-devices.request-users', $biometricDevice) }}">
+                    @csrf
+                    <button type="submit" class="btn btn-sm btn-outline-primary">
+                        <i class="fas fa-download me-1"></i> Fetch registered users
+                    </button>
+                </form>
+                @endif
+            </div>
         </div>
+        @if($biometricDevice->sync_mode === 'push')
+        <div class="card-body py-2">
+            <p class="text-muted small mb-0">Requests the device to send registered user IDs and names. The device must support USERINFO queries and be polling this server.</p>
+        </div>
+        @endif
         <div class="table-responsive">
             <table class="table table-hover table-sm mb-0">
                 <thead class="table-light">

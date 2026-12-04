@@ -512,6 +512,78 @@ class BiometricAttendanceSyncTest extends TestCase
         Carbon::setTestNow();
     }
 
+    public function test_queued_user_fetch_is_returned_to_the_registered_device(): void
+    {
+        $device = BiometricDevice::create([
+            'name' => 'Test device',
+            'serial_number' => 'USERINFO-DEVICE',
+            'sync_mode' => 'push',
+        ]);
+
+        $this->artisan('biometric:request-users', [
+            'device' => $device->id,
+        ])->assertSuccessful();
+
+        $this->get('/iclock/getrequest?SN=USERINFO-DEVICE')
+            ->assertOk()
+            ->assertSee('C:1:DATA QUERY USERINFO', false);
+
+        $this->assertNull(Cache::get('zkteco.userinfo-query.USERINFO-DEVICE'));
+    }
+
+    public function test_userinfo_upload_imports_only_device_id_and_name(): void
+    {
+        $device = BiometricDevice::create([
+            'name' => 'Test device',
+            'serial_number' => 'USERINFO-SERIAL',
+        ]);
+
+        $this->call(
+            'POST',
+            '/iclock/cdata?SN=USERINFO-SERIAL&table=USERINFO',
+            server: ['CONTENT_TYPE' => 'text/plain'],
+            content: "USERINFO\r\nPIN=999\tName=Unknown User\tPrivilege=0\tCard=123456\tPassword=secret"
+        )->assertOk();
+
+        $this->assertDatabaseCount('employee_devices', 1);
+        $this->assertDatabaseHas('employee_devices', [
+            'employee_id' => null,
+            'biometric_device_id' => $device->id,
+            'device_identifier' => '999',
+            'device_user_name' => 'Unknown User',
+        ]);
+        $this->assertDatabaseMissing('employee_devices', [
+            'device_identifier' => '123456',
+        ]);
+        $this->assertDatabaseCount('employees', 0);
+    }
+
+    public function test_super_admin_can_request_registered_users_from_the_device_page(): void
+    {
+        Cache::forget('zkteco.userinfo-query.USERINFO-ADMIN-DEVICE');
+        $role = Role::create(['name' => 'Super Admin', 'permissions' => []]);
+        $admin = User::factory()->create(['role_id' => $role->id]);
+        $device = BiometricDevice::create([
+            'name' => 'User sync device',
+            'serial_number' => 'USERINFO-ADMIN-DEVICE',
+            'sync_mode' => 'push',
+        ]);
+
+        $this->actingAs($admin)
+            ->get(route('admin.biometric-devices.show', $device))
+            ->assertOk()
+            ->assertSee('Fetch registered users');
+
+        $this->actingAs($admin)
+            ->post(route('admin.biometric-devices.request-users', $device))
+            ->assertRedirect()
+            ->assertSessionHas('success');
+
+        $this->get('/iclock/getrequest?SN=USERINFO-ADMIN-DEVICE')
+            ->assertOk()
+            ->assertSee('C:1:DATA QUERY USERINFO', false);
+    }
+
     public function test_super_admin_can_queue_a_historical_date_range_from_the_device_page(): void
     {
         Carbon::setTestNow('2026-12-04 12:00:00');
@@ -529,6 +601,7 @@ class BiometricAttendanceSyncTest extends TestCase
                 ->get(route('admin.biometric-devices.show', $device))
                 ->assertOk()
                 ->assertSee('Fetch older attendance logs')
+                ->assertSee('Fetch registered users')
                 ->assertSee('Queue log fetch');
 
             $this->actingAs($admin)
