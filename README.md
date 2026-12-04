@@ -28,7 +28,7 @@ If Composer is not installed globally but `composer.phar` is present in the proj
 For local development, run these in separate terminals:
 
 ```powershell
-php artisan serve --host=0.0.0.0 --port=8000
+& "C:\Program Files\php\php.exe" artisan serve --host=0.0.0.0 --port=8000
 ```
 
 ```powershell
