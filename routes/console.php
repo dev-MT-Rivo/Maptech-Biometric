@@ -15,13 +15,6 @@ Schedule::command('biometric:pull --all')
     ->appendOutputTo(storage_path('logs/biometric-pull.log'))
     ->description('Pull attendance logs from all active ZKTeco devices');
 
-// Automatically pull and register users from ZKTeco device every hour
-Schedule::command('device:pull-users')
-    ->hourly()
-    ->withoutOverlapping()
-    ->appendOutputTo(storage_path('logs/device-users.log'))
-    ->description('Auto-pull and register users from ZKTeco device');
-
 // Automatically pull entire device user database every 6 hours
 Schedule::command('device:pull-database')
     ->everyThreeHours()

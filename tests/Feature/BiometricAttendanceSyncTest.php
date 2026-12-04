@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\Attendance;
 use App\Models\BiometricDevice;
 use App\Models\Employee;
+use App\Models\Role;
 use App\Models\User;
 use App\Services\ZktecoAttendanceService;
 use Carbon\Carbon;
@@ -29,7 +30,9 @@ class BiometricAttendanceSyncTest extends TestCase
         try {
             $this->get('/iclock/getrequest?SN=test-device')
                 ->assertOk()
+                ->assertSee('C:1:DATA QUERY ATTLOG StartTime=', false)
                 ->assertSee('StartTime=2026-09-24 00:00:00', false)
+                ->assertSee("\tEndTime=", false)
                 ->assertSee('EndTime=2026-10-01 09:00:00', false);
         } finally {
             Carbon::setTestNow();
@@ -46,7 +49,10 @@ class BiometricAttendanceSyncTest extends TestCase
 
         $this->get('/iclock/cdata?SN=browser-request')
             ->assertOk()
-            ->assertSee('GET OPTION FROM: browser-request', false);
+            ->assertSee('GET OPTION FROM: browser-request', false)
+            ->assertSee('ATTLOGStamp=0', false)
+            ->assertSee('OPERLOGStamp=9999', false)
+            ->assertSee('TransFlag=1111000000', false);
 
         $this->assertDatabaseHas('biometric_devices', [
             'id' => $device->id,
@@ -498,11 +504,105 @@ class BiometricAttendanceSyncTest extends TestCase
 
         $this->get('/iclock/getrequest?SN=REPLAY-DEVICE')
             ->assertOk()
+            ->assertSee('C:1:DATA QUERY ATTLOG StartTime=2026-07-01 00:00:00'."\t".'EndTime=2026-07-31 23:59:59', false)
             ->assertSee('StartTime=2026-07-01 00:00:00', false)
             ->assertSee('EndTime=2026-07-31 23:59:59', false);
 
         $this->assertNull(Cache::get('zkteco.attlog-replay.REPLAY-DEVICE'));
         Carbon::setTestNow();
+    }
+
+    public function test_super_admin_can_queue_a_historical_date_range_from_the_device_page(): void
+    {
+        Carbon::setTestNow('2026-12-04 12:00:00');
+        Cache::forget('zkteco.attlog-replay.HISTORY-DEVICE');
+        $role = Role::create(['name' => 'Super Admin', 'permissions' => []]);
+        $admin = User::factory()->create(['role_id' => $role->id]);
+        $device = BiometricDevice::create([
+            'name' => 'History device',
+            'serial_number' => 'HISTORY-DEVICE',
+            'sync_mode' => 'push',
+        ]);
+
+        try {
+            $this->actingAs($admin)
+                ->get(route('admin.biometric-devices.show', $device))
+                ->assertOk()
+                ->assertSee('Fetch older attendance logs')
+                ->assertSee('Queue log fetch');
+
+            $this->actingAs($admin)
+                ->post(route('admin.biometric-devices.replay', $device), [
+                    'from' => '2026-07-01',
+                    'to' => '2026-09-10',
+                ])
+                ->assertRedirect()
+                ->assertSessionHas('success');
+
+            $this->get('/iclock/getrequest?SN=HISTORY-DEVICE')
+                ->assertOk()
+                ->assertSee('StartTime=2026-07-01 00:00:00', false)
+                ->assertSee('EndTime=2026-07-31 23:59:59', false);
+
+            $this->get('/iclock/getrequest?SN=HISTORY-DEVICE')
+                ->assertOk()
+                ->assertSee('StartTime=2026-08-01 00:00:00', false)
+                ->assertSee('EndTime=2026-08-31 23:59:59', false);
+
+            $this->get('/iclock/getrequest?SN=HISTORY-DEVICE')
+                ->assertOk()
+                ->assertSee('StartTime=2026-09-01 00:00:00', false)
+                ->assertSee('EndTime=2026-09-10 23:59:59', false);
+
+            $this->assertNull(Cache::get('zkteco.attlog-replay.HISTORY-DEVICE'));
+        } finally {
+            Carbon::setTestNow();
+        }
+    }
+
+    public function test_attlog_upload_saves_stamp_returns_record_count_and_deduplicates_retries(): void
+    {
+        $employee = Employee::create([
+            'user_id' => User::factory()->create()->id,
+            'employee_id' => 'EMP-ADMS-DEDUP',
+            'first_name' => 'Duplicate',
+            'last_name' => 'Punch',
+            'email' => 'duplicate-punch@example.test',
+            'joining_date' => '2026-01-01',
+            'biometric_id' => '54326',
+        ]);
+        $device = BiometricDevice::create([
+            'name' => 'Stamp device',
+            'serial_number' => 'STAMP-DEVICE',
+            'sync_mode' => 'push',
+        ]);
+        $payload = "54326\t2026-11-18 08:00:00\t24\t0\t1\t0";
+
+        $this->call(
+            'POST',
+            '/iclock/cdata?SN=STAMP-DEVICE&table=ATTLOG&Stamp=123',
+            server: ['CONTENT_TYPE' => 'text/plain'],
+            content: $payload
+        )->assertOk()->assertContent("OK: 1\r\n");
+
+        $this->call(
+            'POST',
+            '/iclock/cdata?SN=STAMP-DEVICE&table=ATTLOG&Stamp=123',
+            server: ['CONTENT_TYPE' => 'text/plain'],
+            content: $payload
+        )->assertOk()->assertContent("OK: 1\r\n");
+
+        $this->assertDatabaseCount('biometric_logs', 1);
+        $this->assertDatabaseHas('biometric_logs', [
+            'employee_id' => $employee->id,
+            'pin' => '54326',
+            'occurred_at' => '2026-11-18 08:00:00',
+        ]);
+        $this->assertSame('123', $device->fresh()->attlog_stamp);
+
+        $this->get('/iclock/cdata?SN=STAMP-DEVICE')
+            ->assertOk()
+            ->assertSee('ATTLOGStamp=123', false);
     }
 
     public function test_checkout_only_device_event_is_stored_as_checkout(): void
@@ -586,9 +686,9 @@ class BiometricAttendanceSyncTest extends TestCase
         ]);
     }
 
-    public function test_unknown_device_pins_are_skipped_instead_of_creating_placeholder_employees(): void
+    public function test_device_user_details_are_imported_as_pending_employee_mappings(): void
     {
-        BiometricDevice::create([
+        $device = BiometricDevice::create([
             'name' => 'Test device',
             'serial_number' => 'TEST-SERIAL',
         ]);
@@ -608,7 +708,12 @@ class BiometricAttendanceSyncTest extends TestCase
         )->assertOk();
 
         $this->assertDatabaseMissing('employees', ['biometric_id' => '999']);
-        $this->assertDatabaseMissing('employee_devices', ['device_identifier' => '999']);
+        $this->assertDatabaseHas('employee_devices', [
+            'employee_id' => null,
+            'biometric_device_id' => $device->id,
+            'device_identifier' => '999',
+            'device_user_name' => 'Unknown',
+        ]);
         $this->assertDatabaseCount('attendances', 0);
     }
 }

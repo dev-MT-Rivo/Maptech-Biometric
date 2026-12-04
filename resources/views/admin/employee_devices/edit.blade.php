@@ -39,6 +39,14 @@
                     @csrf
                     @method('PUT')
                     <div class="card-body">
+                        @if($device->device_user_name)
+                        <div class="alert alert-info">
+                            Device registered user: <strong>{{ $device->device_user_name }}</strong>
+                            @if($device->biometricDevice)
+                            <span> · Received from {{ $device->biometricDevice->name }}</span>
+                            @endif
+                        </div>
+                        @endif
                         <div class="mb-4">
                             <label for="employee_id" class="form-label">Employee <span class="text-danger">*</span></label>
                             <select name="employee_id" id="employee_id" class="form-select @error('employee_id') is-invalid @enderror" required>

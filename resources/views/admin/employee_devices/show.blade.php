@@ -7,7 +7,7 @@
     <div class="page-header">
         <div>
             <h1 class="page-title"><i class="fas fa-id-card"></i> Device mapping</h1>
-            <p class="page-subtitle">View the employee and biometric ID linked by this assignment.</p>
+            <p class="page-subtitle">View or match the imported device user to an employee.</p>
         </div>
         <div class="d-flex gap-2">
             <a href="{{ route('admin.employee-devices.index') }}" class="btn btn-light"><i class="fas fa-arrow-left me-1"></i> Back</a>
@@ -22,7 +22,9 @@
                 <h2 class="h6 mb-1">Assignment details</h2>
                 <p class="text-muted small mb-0">Mapping #{{ $device->id }}</p>
             </div>
-            @if($device->is_primary)
+            @if(!$device->employee_id)
+            <span class="employee-device-badge is-pending ms-auto">Pending employee match</span>
+            @elseif($device->is_primary)
             <span class="employee-device-badge is-primary ms-auto"><i class="fas fa-star me-1"></i>Primary device</span>
             @else
             <span class="employee-device-badge is-secondary ms-auto">Additional device</span>
@@ -31,7 +33,7 @@
         <div class="employee-device-details-grid">
             <div class="employee-device-detail">
                 <span>Employee</span>
-                <strong>{{ $device->employee?->full_name ?? 'Unknown employee' }}</strong>
+                <strong>{{ $device->employee?->full_name ?? 'Needs employee match' }}</strong>
                 @if($device->employee?->employee_id)
                 <small>Employee ID: {{ $device->employee->employee_id }}</small>
                 @endif
@@ -41,8 +43,16 @@
                 <strong><code class="employee-device-id">{{ $device->device_identifier }}</code></strong>
             </div>
             <div class="employee-device-detail">
-                <span>Device name</span>
+                <span>Name on biometric device</span>
+                <strong>{{ $device->device_user_name ?: 'Not provided by device' }}</strong>
+            </div>
+            <div class="employee-device-detail">
+                <span>Terminal</span>
                 <strong>{{ $device->device_name ?: 'Not specified' }}</strong>
+            </div>
+            <div class="employee-device-detail">
+                <span>Device record received from</span>
+                <strong>{{ $device->biometricDevice?->name ?: 'Manual mapping' }}</strong>
             </div>
             <div class="employee-device-detail">
                 <span>Created</span>
@@ -101,7 +111,9 @@
     }
     .employee-device-badge.is-primary { color: #92400e; background: #fef3c7; }
     .employee-device-badge.is-secondary { color: var(--text-secondary); background: var(--bg-tertiary); }
+    .employee-device-badge.is-pending { color: #92400e; background: #fef3c7; }
     body.dark-mode .employee-device-badge.is-primary { color: #fde68a; background: #78350f; }
+    body.dark-mode .employee-device-badge.is-pending { color: #fde68a; background: #78350f; }
     @media (max-width: 575.98px) {
         .employee-device-details-heading { flex-wrap: wrap; }
         .employee-device-details-grid { grid-template-columns: 1fr; }

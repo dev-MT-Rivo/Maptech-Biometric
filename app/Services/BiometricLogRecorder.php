@@ -39,13 +39,26 @@ class BiometricLogRecorder
                 continue;
             }
 
+            $occurredAt = $this->parseTimestamp($timestamp);
+            $pinValue = $this->stringValue($pin);
+            if (
+                $pinValue !== null
+                && $occurredAt !== null
+                && BiometricLog::query()
+                    ->where('pin', $pinValue)
+                    ->where('occurred_at', $occurredAt)
+                    ->exists()
+            ) {
+                continue;
+            }
+
             BiometricLog::create([
                 'biometric_device_id' => $device?->id,
                 'employee_id' => $this->resolveEmployee($pin)?->id,
                 'ingest_source' => $ingestSource,
                 'source_reference' => $sourceReference ?? $device?->name,
-                'pin' => $this->stringValue($pin),
-                'occurred_at' => $this->parseTimestamp($timestamp),
+                'pin' => $pinValue,
+                'occurred_at' => $occurredAt,
                 'verification_code' => $this->stringValue($verificationCode),
                 'status_code' => $this->stringValue($status),
                 'work_code' => $this->stringValue($workCode),

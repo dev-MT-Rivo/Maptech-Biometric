@@ -7,6 +7,7 @@ use App\Models\Attendance;
 use App\Models\BiometricDevice;
 use App\Models\EmployeeDevice;
 use App\Services\ZktecoService;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -52,7 +53,13 @@ class BiometricDeviceController extends Controller
         $webhookUrl = $this->buildWebhookUrl($biometricDevice);
         $connectionGuide = $this->buildConnectionGuide($biometricDevice, $webhookUrl);
         $deviceUsers = EmployeeDevice::query()
-            ->where('device_name', $biometricDevice->name)
+            ->where(function ($query) use ($biometricDevice) {
+                $query->where('biometric_device_id', $biometricDevice->id)
+                    ->orWhere(function ($query) use ($biometricDevice) {
+                        $query->whereNull('biometric_device_id')
+                            ->where('device_name', $biometricDevice->name);
+                    });
+            })
             ->with('employee:id,employee_id,first_name,last_name,biometric_id')
             ->orderBy('device_identifier')
             ->get();
@@ -152,6 +159,27 @@ class BiometricDeviceController extends Controller
                 : "Processed {$result['processed']} of {$result['total']} records.",
             'data' => $result,
         ]);
+    }
+
+    public function replayAttendance(Request $request, BiometricDevice $biometricDevice)
+    {
+        $validated = $request->validate([
+            'from' => 'required|date_format:Y-m-d',
+            'to' => 'required|date_format:Y-m-d|after_or_equal:from',
+        ]);
+
+        $exitCode = Artisan::call('biometric:replay-attendance', [
+            'device' => $biometricDevice->id,
+            'from' => $validated['from'],
+            'to' => $validated['to'],
+        ]);
+        $output = trim(Artisan::output());
+
+        if ($exitCode !== 0) {
+            return back()->withErrors(['replay' => $output ?: 'The historical attendance request could not be queued.'])->withInput();
+        }
+
+        return back()->with('success', $output ?: 'Historical attendance request queued.');
     }
 
     /**

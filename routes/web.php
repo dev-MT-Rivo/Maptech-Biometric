@@ -103,6 +103,7 @@ Route::middleware(['auth'])->prefix('admin')->name('admin.')->group(function () 
         Route::resource('biometric-devices', \App\Http\Controllers\Admin\BiometricDeviceController::class);
         Route::post('biometric-devices/{biometricDevice}/test-connection', [\App\Http\Controllers\Admin\BiometricDeviceController::class, 'testConnection'])->name('biometric-devices.test-connection');
         Route::post('biometric-devices/{biometricDevice}/sync', [\App\Http\Controllers\Admin\BiometricDeviceController::class, 'syncAttendance'])->name('biometric-devices.sync');
+        Route::post('biometric-devices/{biometricDevice}/replay', [\App\Http\Controllers\Admin\BiometricDeviceController::class, 'replayAttendance'])->name('biometric-devices.replay');
         Route::post('biometric-devices/{biometricDevice}/enable-push', [\App\Http\Controllers\Admin\BiometricDeviceController::class, 'enablePush'])->name('biometric-devices.enable-push');
         Route::get('biometric-devices/{biometricDevice}/webhook-url', [\App\Http\Controllers\Admin\BiometricDeviceController::class, 'getWebhookUrl'])->name('biometric-devices.webhook-url');
         Route::get('biometric-devices/{biometricDevice}/recent-attendance', [\App\Http\Controllers\Admin\BiometricDeviceController::class, 'recentAttendance'])->name('biometric-devices.recent-attendance');

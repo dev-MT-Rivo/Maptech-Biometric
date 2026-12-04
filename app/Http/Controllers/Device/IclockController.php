@@ -50,14 +50,14 @@ class IclockController extends Controller
 
         $body = implode("\r\n", [
             'GET OPTION FROM: '.$sn,
-            'ATTLOGStamp=0',
-            'OPERLOGStamp=0',
+            'ATTLOGStamp='.($device?->attlog_stamp ?? '0'),
+            'OPERLOGStamp=9999',
             'ATTPHOTOStamp=0',
             'ErrorDelay=30',
             'Delay=10',
-            'TransTimes=00:00;23:59',
+            'TransTimes=00:00;12:00',
             'TransInterval=1',
-            'TransFlag=TransData AttLog OpLog EnrollUser',
+            'TransFlag=1111000000',
             'TimeZone=+8',
             'Realtime=1',
             'EncryptedFlag=0',
@@ -96,6 +96,8 @@ class IclockController extends Controller
         }
 
         $body = $request->getContent();
+        $attendanceRecordCount = 0;
+        $isAttendancePush = false;
 
         // Detect attendance log sections
         $containsAttendanceRows = preg_match(
@@ -104,7 +106,19 @@ class IclockController extends Controller
         ) === 1;
 
         if (stripos($table, 'ATTLOG') !== false || stripos($body, 'ATTLOG') !== false || $containsAttendanceRows) {
-            $this->processAttendanceLogs($device, $body, $attendanceService, $attlogParser, $logRecorder);
+            $isAttendancePush = true;
+            $attendanceRecordCount = $this->processAttendanceLogs(
+                $device,
+                $body,
+                $attendanceService,
+                $attlogParser,
+                $logRecorder
+            );
+
+            $stamp = $request->query('Stamp', $request->query('stamp'));
+            if ($attendanceRecordCount > 0 && $stamp !== null && $stamp !== '') {
+                $device->forceFill(['attlog_stamp' => (string) $stamp])->save();
+            }
         }
 
         // Device pushes enrollment user data
@@ -118,7 +132,9 @@ class IclockController extends Controller
 
         $device->forceFill(['last_synced_at' => now()])->save();
 
-        return response("OK\n", 200)->header('Content-Type', 'text/plain');
+        $reply = $isAttendancePush ? "OK: {$attendanceRecordCount}\r\n" : "OK\n";
+
+        return response($reply, 200)->header('Content-Type', 'text/plain');
     }
 
     /**
@@ -144,10 +160,22 @@ class IclockController extends Controller
         }
 
         $replay = Cache::pull("zkteco.attlog-replay.{$sn}");
-        if (is_array($replay) && isset($replay['from'], $replay['to'])) {
+        if (is_array($replay) && isset($replay['ranges']) && is_array($replay['ranges'])) {
+            $ranges = $replay['ranges'];
+            $replay = array_shift($ranges);
+            if ($ranges !== []) {
+                Cache::put("zkteco.attlog-replay.{$sn}", ['ranges' => $ranges], now()->addDay());
+            }
+        }
+
+        if (! is_array($replay) || ! isset($replay['from'], $replay['to'])) {
+            $replay = null;
+        }
+
+        if ($replay !== null) {
             Log::info("ADMS: Sending requested attendance replay to device {$device->name} for {$replay['from']} through {$replay['to']}.");
 
-            return response("C:DATA QUERY ATTLOG StartTime={$replay['from']} 00:00:00 EndTime={$replay['to']} 23:59:59\r\n", 200)
+            return response("C:1:DATA QUERY ATTLOG StartTime={$replay['from']} 00:00:00\tEndTime={$replay['to']} 23:59:59\r\n", 200)
                 ->header('Content-Type', 'text/plain');
         }
 
@@ -155,7 +183,7 @@ class IclockController extends Controller
             $start = now()->subDays(7)->startOfDay()->format('Y-m-d H:i:s');
             $end = now()->format('Y-m-d H:i:s');
 
-            return response("C:DATA QUERY ATTLOG StartTime={$start} EndTime={$end}\r\n", 200)
+            return response("C:1:DATA QUERY ATTLOG StartTime={$start}\tEndTime={$end}\r\n", 200)
                 ->header('Content-Type', 'text/plain');
         }
 
@@ -188,7 +216,7 @@ class IclockController extends Controller
         ZktecoAttendanceService $attendanceService,
         ZktecoAttlogParser $attlogParser,
         BiometricLogRecorder $logRecorder
-    ): void {
+    ): int {
         $lines = preg_split('/\r\n|\n|\r/', $body);
         $records = [];
         $processed = 0;
@@ -371,6 +399,8 @@ class IclockController extends Controller
         }
 
         Log::info("ADMS: Processed {$processed} attendance record(s) from {$device->name}.");
+
+        return count($records);
     }
 
     /**
@@ -388,40 +418,44 @@ class IclockController extends Controller
             }
 
             $pin = null;
-            if (preg_match('/^USER\s+PIN=(\S+)\s+Name=.*?\s+Pri=/i', $line, $matches)) {
+            $userName = null;
+            if (preg_match('/^USER\s+PIN=(\S+)(?:\s+Name=(.*?))?(?:\s+Pri=|$)/i', $line, $matches)) {
                 $pin = trim($matches[1]);
+                $userName = trim($matches[2] ?? '');
             } else {
                 $parts = preg_split('/\t+/', $line);
                 if (count($parts) >= 1) {
                     $pin = trim($parts[0]);
+                    $userName = trim($parts[1] ?? '');
                 }
             }
 
-            if (empty($pin)) {
+            if (empty($pin) || strtoupper($pin) === 'PIN') {
                 continue;
             }
 
+            $mapping = EmployeeDevice::query()->firstOrNew(['device_identifier' => $pin]);
             $employee = Employee::query()->where('biometric_id', $pin)->first();
 
             if (! $employee) {
                 $employee = Employee::query()->where('employee_id', $pin)->first();
             }
+            if (! $employee && $mapping->employee) {
+                $employee = $mapping->employee;
+            }
 
             if (! $employee) {
-                Log::warning("ADMS: Skipping unassigned enrollment PIN={$pin}.");
-                continue;
+                Log::info("ADMS: Storing unassigned device user PIN={$pin} for admin mapping.");
             } elseif (empty($employee->biometric_id)) {
                 $employee->forceFill(['biometric_id' => $pin])->save();
             }
 
-            EmployeeDevice::updateOrCreate(
-                ['device_identifier' => $pin],
-                [
-                    'employee_id' => $employee->id,
-                    'device_name' => $device->name,
-                    'is_primary' => true,
-                ]
-            );
+            $mapping->forceFill([
+                'employee_id' => $employee?->id ?? $mapping->employee_id,
+                'biometric_device_id' => $device->id,
+                'device_user_name' => filled($userName) ? $userName : $mapping->device_user_name,
+                'device_name' => $device->name,
+            ])->save();
 
             $processed++;
         }

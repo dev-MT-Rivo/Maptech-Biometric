@@ -3,16 +3,10 @@
 namespace App\Console\Commands;
 
 use App\Models\BiometricDevice;
-use App\Models\Department;
 use App\Models\Employee;
 use App\Models\EmployeeDevice;
-use App\Models\EmploymentType;
-use App\Models\Position;
-use App\Models\User;
 use App\Services\ZktecoWebService;
 use Illuminate\Console\Command;
-use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Str;
 
 class PullDeviceUserDatabase extends Command
 {
@@ -52,13 +46,7 @@ class PullDeviceUserDatabase extends Command
             return self::SUCCESS;
         }
 
-        $defaults = [
-            'employment_type_id' => EmploymentType::firstOrCreate(['name' => 'Regular'], ['description' => 'Regular employee'])->id,
-            'department_id' => Department::firstOrCreate(['department_name' => 'General'], ['description' => 'General department'])->id,
-            'position_id' => Position::firstOrCreate(['position_name' => 'Staff'], ['description' => 'Staff position'])->id,
-        ];
-
-        $created = 0;
+        $pending = 0;
         $mapped = 0;
 
         foreach ($remoteUsers as $remoteUser) {
@@ -67,50 +55,33 @@ class PullDeviceUserDatabase extends Command
                 continue;
             }
 
-            $name = trim((string) ($remoteUser['name'] ?? 'Device User'));
-            $parts = preg_split('/\s+/', $name) ?: [];
-            $firstName = $remoteUser['first_name'] ?? ($parts[0] ?? 'Device');
-            $lastName = $remoteUser['last_name'] ?? (count($parts) > 1 ? implode(' ', array_slice($parts, 1)) : "User {$pin}");
+            $name = trim((string) ($remoteUser['name'] ?? $remoteUser['user_name'] ?? ''));
 
             $employee = Employee::query()
                 ->where('biometric_id', $pin)
                 ->orWhere('employee_id', $pin)
                 ->first();
 
-            if ($employee) {
-                if (empty($employee->biometric_id)) {
-                    $employee->forceFill(['biometric_id' => $pin])->save();
-                }
-                $mapped++;
-            } else {
-                $email = "device.{$pin}." . Str::slug($firstName.'-'.$lastName, '.') . '@maptech.local';
-                $user = User::firstOrCreate(
-                    ['email' => $email],
-                    ['name' => trim($firstName.' '.$lastName), 'password' => Hash::make(Str::random(32))]
-                );
-
-                $employee = Employee::create(array_merge([
-                    'user_id' => $user->id,
-                    'employee_id' => 'BIO-'.$pin,
-                    'biometric_id' => $pin,
-                    'first_name' => $firstName,
-                    'last_name' => $lastName,
-                    'email' => $email,
-                    'joining_date' => now()->toDateString(),
-                    'employment_status' => 'Active',
-                    'is_active' => true,
-                ], $defaults));
-                $created++;
+            $mapping = EmployeeDevice::query()->firstOrNew(['device_identifier' => $pin]);
+            if (! $employee && $mapping->employee) {
+                $employee = $mapping->employee;
+            }
+            if ($employee && empty($employee->biometric_id)) {
+                $employee->forceFill(['biometric_id' => $pin])->save();
             }
 
-            EmployeeDevice::updateOrCreate(
-                ['device_identifier' => $pin],
-                ['employee_id' => $employee->id, 'device_name' => $device->name, 'is_primary' => true]
-            );
+            $mapping->forceFill([
+                'employee_id' => $employee?->id ?? $mapping->employee_id,
+                'biometric_device_id' => $device->id,
+                'device_user_name' => $name !== '' ? $name : $mapping->device_user_name,
+                'device_name' => $device->name,
+            ])->save();
+
+            $employee ? $mapped++ : $pending++;
         }
 
         $device->update(['last_synced_at' => now()]);
-        $this->info("Imported {$created} new users and mapped {$mapped} existing users without renaming them.");
+        $this->info("Imported {$pending} device users pending employee matching and updated {$mapped} existing mappings.");
 
         return self::SUCCESS;
     }

@@ -17,6 +17,7 @@ class BiometricDevice extends Model
         'sync_mode',
         'is_active',
         'last_synced_at',
+        'attlog_stamp',
         'notes',
     ];
 

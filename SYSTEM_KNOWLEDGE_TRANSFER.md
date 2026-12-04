@@ -97,11 +97,11 @@ The system supports both the ZKTeco ADMS/PUSH flow and a legacy token webhook. P
 3. The serial number must match an active registered biometric device; an unknown serial is not allowed to claim or send data to another device's record.
 4. Device PINs are matched to an employee by biometric ID, employee ID, or employee-device mapping.
 5. Attendance is consolidated into one record per employee per date. Earliest check-in and latest checkout are retained, including when multiple scans arrive together.
-6. Device users may be imported from enrollment records.
-7. The server responds with plain-text `OK`.
+6. When the device sends its registered-user records, the system stores each device PIN and supplied name as an employee-device mapping. Unknown users remain pending for an administrator to match; this does not create login accounts or employee profiles.
+7. The server archives each distinct PIN/timestamp punch and responds to attendance uploads with plain-text `OK: {record-count}`. It persists the received attendance stamp and returns it in the next handshake.
 8. The device polls `GET /iclock/getrequest` for pending attendance queries and posts command results to `/iclock/devicecmd`.
 
-Opening the HR Admin DTR queues a replay request for the preceding seven days from each active push-mode device. Requests are rate-limited to once every ten minutes per device and are delivered at the device's next poll; the device must retain the punches and be able to reach the server. The DTR refreshes in the browser every 30 seconds, but a device that is offline cannot deliver new records. To request a historical period of up to 31 days from an active push-mode device, use `php artisan biometric:replay-attendance {device-id} {YYYY-MM-DD} {YYYY-MM-DD}`. See [SETUP_ZKTECO_PUSH.md](SETUP_ZKTECO_PUSH.md) for LAN server binding and an example.
+Use **Fetch older attendance logs** on an active push-mode device's admin page to request any date range. The server divides the range into consecutive 31-day device queries. The device must be online, polling this server, and still retain the punches. The equivalent command is `php artisan biometric:replay-attendance {device-id} {YYYY-MM-DD} {YYYY-MM-DD}`. Match pending device users under **Employee devices** before fetching history so their PINs can resolve to employees and create attendance records. See [SETUP_ZKTECO_PUSH.md](SETUP_ZKTECO_PUSH.md) for LAN server binding and device setup.
 
 `POST /zkteco/webhook/{deviceToken}` accepts the legacy JSON webhook format. The token must identify an active device. The service parses common employee identifier and timestamp fields and processes each valid record.
 

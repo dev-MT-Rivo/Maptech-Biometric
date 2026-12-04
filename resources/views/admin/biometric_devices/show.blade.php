@@ -42,6 +42,12 @@
         <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
     </div>
     @endif
+    @if($errors->has('replay'))
+    <div class="alert alert-danger alert-dismissible fade show mb-4" role="alert">
+        <i class="fas fa-circle-exclamation"></i> {{ $errors->first('replay') }}
+        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+    </div>
+    @endif
 
     <!-- Main Content Grid -->
     <div class="row g-4 mb-4">
@@ -138,6 +144,31 @@
             </div>
         </div>
     </div>
+
+    @if($biometricDevice->sync_mode === 'push')
+    <div class="card border-0 shadow-sm mb-4">
+        <div class="card-header bg-light border-bottom py-3">
+            <h5 class="card-title mb-0"><i class="fas fa-clock-rotate-left text-primary"></i> Fetch older attendance logs</h5>
+        </div>
+        <div class="card-body">
+            <p class="text-muted small">Queue any date range for this device to resend stored check-in and check-out punches. The server sends it in consecutive 31-day chunks. The device must be online, polling this server, and still retain those logs.</p>
+            <form method="POST" action="{{ route('admin.biometric-devices.replay', $biometricDevice) }}" class="row g-3 align-items-end">
+                @csrf
+                <div class="col-sm-4">
+                    <label for="replay_from" class="form-label">From</label>
+                    <input type="date" id="replay_from" name="from" class="form-control" value="{{ old('from') }}" max="{{ now()->toDateString() }}" required>
+                </div>
+                <div class="col-sm-4">
+                    <label for="replay_to" class="form-label">To</label>
+                    <input type="date" id="replay_to" name="to" class="form-control" value="{{ old('to') }}" max="{{ now()->toDateString() }}" required>
+                </div>
+                <div class="col-sm-4">
+                    <button type="submit" class="btn btn-primary w-100"><i class="fas fa-download me-1"></i> Queue log fetch</button>
+                </div>
+            </form>
+        </div>
+    </div>
+    @endif
 
     <!-- Connection Guide (Full Width) -->
     @if($biometricDevice->sync_mode === 'push')
@@ -266,9 +297,11 @@
                 <thead class="table-light">
                     <tr>
                         <th>Employee ID</th>
-                        <th>Employee Name</th>
+                        <th>Employee</th>
+                        <th>Name on device</th>
                         <th>ZKTeco PIN</th>
-                        <th>Device</th>
+                        <th>Terminal</th>
+                        <th>Match</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -276,12 +309,20 @@
                     <tr>
                         <td>{{ $deviceUser->employee?->employee_id ?? '-' }}</td>
                         <td>{{ $deviceUser->employee?->full_name ?? 'Unassigned' }}</td>
+                        <td>{{ $deviceUser->device_user_name ?: '—' }}</td>
                         <td><code>{{ $deviceUser->device_identifier }}</code></td>
                         <td>{{ $deviceUser->device_name }}</td>
+                        <td>
+                            @if($deviceUser->employee_id)
+                            <span class="badge bg-success">Matched</span>
+                            @else
+                            <a class="btn btn-sm btn-outline-primary" href="{{ route('admin.employee-devices.edit', $deviceUser) }}">Match employee</a>
+                            @endif
+                        </td>
                     </tr>
                     @empty
                     <tr>
-                        <td colspan="4" class="text-center text-muted py-4">No ZKTeco users have been received yet.</td>
+                        <td colspan="6" class="text-center text-muted py-4">No ZKTeco users have been received yet.</td>
                     </tr>
                     @endforelse
                 </tbody>

@@ -62,17 +62,23 @@ class RequestBiometricAttendanceReplay extends Command
             return self::FAILURE;
         }
 
-        if ($from->diffInDays($to) >= 31) {
-            $this->error('A replay request may cover no more than 31 calendar days.');
+        $ranges = [];
+        $rangeStart = $from->copy();
+        while ($rangeStart->lte($to)) {
+            $rangeEnd = $rangeStart->copy()->addDays(30);
+            if ($rangeEnd->gt($to)) {
+                $rangeEnd = $to->copy();
+            }
 
-            return self::FAILURE;
+            $ranges[] = [
+                'from' => $rangeStart->toDateString(),
+                'to' => $rangeEnd->toDateString(),
+            ];
+            $rangeStart = $rangeEnd->copy()->addDay();
         }
 
         $cacheKey = "zkteco.attlog-replay.{$device->serial_number}";
-        $queued = Cache::add($cacheKey, [
-            'from' => $from->toDateString(),
-            'to' => $to->toDateString(),
-        ], now()->addDay());
+        $queued = Cache::add($cacheKey, ['ranges' => $ranges], now()->addDay());
 
         if (! $queued) {
             $this->error('A replay request is already queued for this device. Let the device poll, then try again.');
@@ -80,7 +86,8 @@ class RequestBiometricAttendanceReplay extends Command
             return self::FAILURE;
         }
 
-        $this->info("Queued attendance replay for {$device->name} ({$device->serial_number}) from {$from->toDateString()} through {$to->toDateString()}.");
+        $dayCount = (int) $from->diffInDays($to) + 1;
+        $this->info("Queued {$dayCount} day(s) of attendance replay for {$device->name} ({$device->serial_number}) from {$from->toDateString()} through {$to->toDateString()} in ".\count($ranges).' request(s).');
         $this->line('The device must be online and polling this server to receive the request.');
 
         return self::SUCCESS;

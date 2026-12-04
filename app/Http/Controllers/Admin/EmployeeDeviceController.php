@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\BiometricLog;
 use App\Models\EmployeeDevice;
 use App\Models\Employee;
 use Illuminate\Http\Request;
@@ -20,6 +21,7 @@ class EmployeeDeviceController extends Controller
         if ($search !== '') {
             $query->where(function ($query) use ($search) {
                 $query->where('device_identifier', 'like', "%{$search}%")
+                    ->orWhere('device_user_name', 'like', "%{$search}%")
                     ->orWhere('device_name', 'like', "%{$search}%")
                     ->orWhereHas('employee', function ($query) use ($search) {
                         $query->where('employee_id', 'like', "%{$search}%")
@@ -37,6 +39,7 @@ class EmployeeDeviceController extends Controller
         $mappingCount = EmployeeDevice::count();
         $primaryCount = EmployeeDevice::where('is_primary', true)->count();
         $assignedEmployeeCount = EmployeeDevice::distinct('employee_id')->count('employee_id');
+        $pendingCount = EmployeeDevice::whereNull('employee_id')->count();
 
         return view('admin.employee_devices.index', compact(
             'devices',
@@ -44,7 +47,8 @@ class EmployeeDeviceController extends Controller
             'primary',
             'mappingCount',
             'primaryCount',
-            'assignedEmployeeCount'
+            'assignedEmployeeCount',
+            'pendingCount'
         ));
     }
 
@@ -75,6 +79,13 @@ class EmployeeDeviceController extends Controller
         return view('admin.employee_devices.edit', ['device' => $employeeDevice, 'employees' => $employees]);
     }
 
+    public function show(EmployeeDevice $employeeDevice)
+    {
+        $employeeDevice->load(['employee', 'biometricDevice']);
+
+        return view('admin.employee_devices.show', ['device' => $employeeDevice]);
+    }
+
     public function update(Request $request, EmployeeDevice $employeeDevice)
     {
         $request->validate(['employee_id' => 'required|exists:employees,id', 'device_identifier' => 'required|string|unique:employee_devices,device_identifier,' . $employeeDevice->id, 'device_name' => 'nullable|string', 'is_primary' => 'sometimes|boolean']);
@@ -83,6 +94,10 @@ class EmployeeDeviceController extends Controller
         if ($employeeDevice->is_primary) {
             EmployeeDevice::where('employee_id', $employeeDevice->employee_id)->where('id', '<>', $employeeDevice->id)->update(['is_primary' => false]);
         }
+        BiometricLog::query()
+            ->where('pin', $employeeDevice->device_identifier)
+            ->whereNull('employee_id')
+            ->update(['employee_id' => $employeeDevice->employee_id]);
         if (class_exists('App\\Models\\ActivityLog')) {
             \App\Models\ActivityLog::create(['user_id' => Auth::id(), 'action' => 'update_employee_device', 'model' => 'EmployeeDevice', 'model_id' => $employeeDevice->id, 'description' => "Updated device mapping {$employeeDevice->device_identifier}", 'old_values' => $old, 'new_values' => $employeeDevice->toArray()]);
         }
