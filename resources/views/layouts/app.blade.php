@@ -798,10 +798,6 @@
                             <a class="nav-link @if(request()->routeIs('employee.attendance.index')) active @endif" href="{{ route('employee.attendance.index') }}">
                                 <i class="fas fa-clock"></i><span class="nav-text">My Attendance</span>
                             </a>
-                        @elseif(auth()->user()->hasRole('HR Admin'))
-                            <a class="nav-link @if(request()->routeIs('admin.attendance.hr-admin')) active @endif" href="{{ route('admin.attendance.hr-admin') }}">
-                                <i class="fas fa-file-lines"></i><span class="nav-text">HR Admin DTR</span>
-                            </a>
                         @else
                             <a class="nav-link @if(request()->routeIs('admin.dashboard')) active @endif" href="{{ route('admin.dashboard') }}">
                                 <i class="fas fa-gauge-high"></i><span class="nav-text">Dashboard</span>
@@ -812,11 +808,13 @@
                     @if(auth()->user()->hasRole(['Super Admin', 'HR Admin']))
                     <hr class="sidebar-divider">
                     <div class="sidebar-section-label">People</div>
+                    @if(auth()->user()->hasRole('Super Admin'))
                     <li class="nav-item">
                         <a class="nav-link @if(request()->routeIs('admin.system-users.*')) active @endif" href="{{ route('admin.system-users.index') }}">
                             <i class="fas fa-user-shield"></i><span class="nav-text">System Users</span>
                         </a>
                     </li>
+                    @endif
                     <li class="nav-item">
                         <a class="nav-link @if(request()->routeIs('admin.employees.*')) active @endif" href="{{ route('admin.employees.index') }}">
                             <i class="fas fa-users"></i><span class="nav-text">Employees</span>
@@ -858,12 +856,12 @@
                             <i class="fas fa-fingerprint"></i><span class="nav-text">Biometric Devices</span>
                         </a>
                     </li>
+                    @endif
                     <li class="nav-item">
                         <a class="nav-link @if(request()->routeIs('admin.biometric-logs.*')) active @endif" href="{{ route('admin.biometric-logs.index') }}">
                             <i class="fas fa-list-check"></i><span class="nav-text">Biometrics Logs</span>
                         </a>
                     </li>
-                    @endif
                     @endif
 
                     @if(auth()->user()->hasRole('Super Admin'))

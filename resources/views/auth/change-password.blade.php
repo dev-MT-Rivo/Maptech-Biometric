@@ -10,6 +10,10 @@
                 <div class="card-body">
                     <h1 class="h4 mb-4"><i class="fas fa-key"></i> Change Password</h1>
 
+                    @if(session('password_change_required'))
+                    <div class="alert alert-warning" role="alert">{{ session('password_change_required') }}</div>
+                    @endif
+
                     <form method="POST" action="{{ route('change-password.post') }}">
                         @csrf
 

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Attendance;
 use App\Models\BiometricDevice;
+use App\Models\BiometricLog;
 use App\Models\Employee;
 use App\Services\AttendanceAbsenceReconciler;
 use App\Services\BiometricLogRecorder;
@@ -211,6 +212,7 @@ class AttendanceController extends Controller
             (int) $request->get('page', 1),
             ['path' => $request->url(), 'query' => $request->query()]
         );
+        $overtimePunches = $this->getOvertimePunches($dateFrom, $dateTo, $employeeId);
 
         return view('admin.attendance.hr_admin', compact(
             'attendances',
@@ -228,6 +230,7 @@ class AttendanceController extends Controller
             'presentCount',
             'lateCount',
             'overtimeCount',
+            'overtimePunches',
             'undertimeCount',
             'leaveCount',
             'absentCount',
@@ -287,6 +290,39 @@ class AttendanceController extends Controller
             ->values();
     }
 
+    private function getOvertimePunches(string $dateFrom, string $dateTo, $employeeId = null)
+    {
+        return BiometricLog::query()
+            ->with('employee')
+            ->whereNotNull('employee_id')
+            ->whereIn('status_code', ['4', '5'])
+            ->whereDate('occurred_at', '>=', $dateFrom)
+            ->whereDate('occurred_at', '<=', $dateTo)
+            ->when($employeeId, fn ($query) => $query->where('employee_id', $employeeId))
+            ->orderBy('occurred_at')
+            ->orderBy('id')
+            ->get()
+            ->groupBy(fn ($log) => $log->employee_id.'|'.$log->occurred_at->toDateString())
+            ->map(function ($logs) {
+                $firstLog = $logs->first();
+
+                return [
+                    'employee' => $firstLog->employee,
+                    'employee_id' => $firstLog->employee?->employee_id,
+                    'date' => $firstLog->occurred_at->toDateString(),
+                    'overtime_in' => $logs
+                        ->where('status_code', '4')
+                        ->map(fn ($log) => $log->occurred_at->format('h:i:s A'))
+                        ->implode(', '),
+                    'overtime_out' => $logs
+                        ->where('status_code', '5')
+                        ->map(fn ($log) => $log->occurred_at->format('h:i:s A'))
+                        ->implode(', '),
+                ];
+            })
+            ->values();
+    }
+
     public function receipt(Request $request, AttendanceAbsenceReconciler $absenceReconciler)
     {
         $scope = $request->get('scope', 'single');
@@ -318,11 +354,17 @@ class AttendanceController extends Controller
             Carbon::parse($dateTo),
             $scope === 'single' ? $employeeId : null
         )->values();
+        $overtimePunches = $this->getOvertimePunches(
+            $dateFrom,
+            $dateTo,
+            $scope === 'single' ? $employeeId : null
+        );
 
         $totalEmployees = $attendances->pluck('employee_id')->unique()->count();
 
         return view('admin.attendance.receipt', compact(
             'attendances',
+            'overtimePunches',
             'scope',
             'employee',
             'dateFrom',

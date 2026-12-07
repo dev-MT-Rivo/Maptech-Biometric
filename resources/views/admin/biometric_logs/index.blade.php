@@ -9,7 +9,14 @@
             <h1 class="h3 mb-1"><i class="fas fa-fingerprint me-2"></i>Biometrics Logs</h1>
             <p class="text-muted mb-0">Raw attendance punches received from devices and imported ATTLOG files.</p>
         </div>
-        <span class="badge bg-secondary">{{ number_format($logs->total()) }} records</span>
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            @if(auth()->user()->hasRole('Super Admin'))
+                <a class="btn btn-outline-primary @if(request()->routeIs('admin.attendance.import*')) active @endif" href="{{ route('admin.attendance.import') }}">
+                    <i class="fas fa-file-import me-1"></i> Import .dat
+                </a>
+            @endif
+            <span class="badge bg-secondary">{{ number_format($logs->total()) }} records</span>
+        </div>
     </div>
 
     <div class="card mb-4">

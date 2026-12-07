@@ -51,6 +51,19 @@
                     </select>
                 </div>
                 <div class="col-md-6"><label class="form-label">Biometric ID</label><input type="text" name="biometric_id" class="form-control" value="{{ old('biometric_id', $employee->biometric_id) }}"></div>
+                <div class="col-12">
+                    <label for="pending_device_user_id" class="form-label">Match an imported device user</label>
+                    <select id="pending_device_user_id" name="pending_device_user_id" class="form-select @error('pending_device_user_id') is-invalid @enderror">
+                        <option value="">No pending device users selected</option>
+                        @foreach($pendingDeviceUsers as $deviceUser)
+                        <option value="{{ $deviceUser->id }}" @selected(old('pending_device_user_id') == $deviceUser->id)>
+                            {{ $deviceUser->device_user_name ?: 'Unnamed device user' }} · ID {{ $deviceUser->device_identifier }} · {{ $deviceUser->biometricDevice?->name ?: ($deviceUser->device_name ?: 'Unknown terminal') }}
+                        </option>
+                        @endforeach
+                    </select>
+                    <div class="form-text">The selected user will be linked to this employee and assigned as primary if no primary device is set.</div>
+                    @error('pending_device_user_id')<div class="invalid-feedback">{{ $message }}</div>@enderror
+                </div>
                 <div class="col-md-6"><label class="form-label">Monthly Salary</label><input type="number" step="0.01" min="0" name="monthly_salary" class="form-control" value="{{ old('monthly_salary', $employee->monthly_salary) }}"></div>
                 <div class="col-12"><label class="form-label">Address</label><textarea name="address" class="form-control" rows="3">{{ old('address', $employee->address) }}</textarea></div>
                 <div class="col-12 form-check ms-3"><input type="checkbox" name="is_active" value="1" class="form-check-input" id="is_active" {{ old('is_active', $employee->is_active) ? 'checked' : '' }}><label for="is_active" class="form-check-label">Active</label></div>

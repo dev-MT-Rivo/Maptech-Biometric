@@ -13,6 +13,7 @@ use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Auth\LogoutController;
 use App\Http\Controllers\Device\IclockController;
 use App\Http\Controllers\Device\ZktecoWebhookController;
+use App\Http\Middleware\EnsurePasswordChanged;
 use Illuminate\Foundation\Http\Middleware\VerifyCsrfToken;
 use Illuminate\Support\Facades\Route;
 
@@ -48,7 +49,9 @@ Route::middleware('guest')->group(function () {
     Route::post('/login', [LoginController::class, 'login'])->name('login.post');
 });
 
-Route::middleware('auth')->group(function () {
+Route::get('/logout', fn () => redirect('/'))->name('logout.redirect');
+
+Route::middleware(['auth', EnsurePasswordChanged::class])->group(function () {
     Route::post('/logout', [LogoutController::class, 'logout'])->name('logout');
     Route::get('/change-password', [LoginController::class, 'showChangePasswordForm'])->name('change-password');
     Route::post('/change-password', [LoginController::class, 'changePassword'])->name('change-password.post');
@@ -60,15 +63,19 @@ Route::middleware('auth')->group(function () {
 });
 
 // Admin Routes - Protected by 'auth' middleware and role checks
-Route::middleware(['auth'])->prefix('admin')->name('admin.')->group(function () {
+Route::middleware(['auth', EnsurePasswordChanged::class])->prefix('admin')->name('admin.')->group(function () {
     // Dashboard - accessible to all authenticated users
     Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
 
-    // People management - Super Admin and HR Admin only
-    Route::middleware('role:Super Admin,HR Admin')->group(function () {
+    // System user accounts are managed by Super Admin only.
+    Route::middleware('role:Super Admin')->group(function () {
         Route::resource('system-users', SystemUserController::class);
         Route::post('system-users/{systemUser}/password', [SystemUserController::class, 'updatePassword'])
             ->name('system-users.password');
+    });
+
+    // People management - Super Admin and HR Admin only
+    Route::middleware('role:Super Admin,HR Admin')->group(function () {
         Route::resource('departments', DepartmentController::class);
         Route::resource('positions', PositionController::class);
         Route::resource('employees', EmployeeController::class);
@@ -83,11 +90,15 @@ Route::middleware(['auth'])->prefix('admin')->name('admin.')->group(function () 
         Route::post('attendance', [AttendanceController::class, 'store'])->name('attendance.store');
         Route::get('attendance/{attendance}/edit', [AttendanceController::class, 'edit'])->name('attendance.edit');
         Route::put('attendance/{attendance}', [AttendanceController::class, 'update'])->name('attendance.update');
-        Route::get('attendance/import', [AttendanceController::class, 'importForm'])->name('attendance.import');
-        Route::post('attendance/import', [AttendanceController::class, 'importDat'])->name('attendance.import.store');
         Route::delete('attendance/{attendance}', [AttendanceController::class, 'destroy'])->name('attendance.destroy');
         Route::post('attendance/status', [AttendanceController::class, 'updateStatus'])->name('attendance.status');
         Route::post('attendance/{attendance}/overtime-review', [AttendanceController::class, 'reviewOvertime'])->name('attendance.overtime-review');
+        Route::get('biometric-logs/import', [AttendanceController::class, 'importForm'])->name('attendance.import');
+        Route::post('biometric-logs/import', [AttendanceController::class, 'importDat'])->name('attendance.import.store');
+    });
+
+    // Biometric logs are read-only and available to Super Admin and HR Admin.
+    Route::middleware('role:Super Admin,HR Admin')->group(function () {
         Route::get('biometric-logs', [BiometricLogController::class, 'index'])->name('biometric-logs.index');
     });
 

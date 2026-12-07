@@ -284,7 +284,11 @@
 <body>
     <div class="receipt-toolbar no-print">
         <button type="button" class="btn btn-primary" onclick="window.print()">Print</button>
+        @if(auth()->user()->hasRole('HR Admin'))
+        <a href="{{ route('admin.attendance.hr-admin', array_filter(['date_from' => $dateFrom ?? $date, 'date_to' => $dateTo ?? $date, 'employee_id' => $employee?->id])) }}" class="btn btn-outline-secondary">Back</a>
+        @else
         <a href="{{ route('admin.attendance.index', ['date' => $dateFrom ?? $date, 'employee_id' => $employee?->id]) }}" class="btn btn-outline-secondary">Back</a>
+        @endif
     </div>
 
     <div class="page">
@@ -441,6 +445,39 @@
                 </tbody>
             </table>
         </div>
+
+        @if($overtimePunches->isNotEmpty())
+            <div class="section-header mt-4">Overtime Punches</div>
+            <p class="small text-muted">Overtime In/Out biometric punches are listed separately from regular Check In/Out.</p>
+            <div class="table-responsive">
+                <table class="table table-bordered report-table mb-0">
+                    <thead>
+                        <tr>
+                            <th>Date</th>
+                            @if(($scope ?? 'single') === 'all')
+                                <th>Employee</th>
+                                <th>Employee ID</th>
+                            @endif
+                            <th>Overtime In</th>
+                            <th>Overtime Out</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach($overtimePunches as $punches)
+                            <tr>
+                                <td>{{ \Illuminate\Support\Carbon::parse($punches['date'])->format('M d, Y') }}</td>
+                                @if(($scope ?? 'single') === 'all')
+                                    <td>{{ $punches['employee']?->full_name ?? 'Unknown' }}</td>
+                                    <td>{{ $punches['employee_id'] ?? '-' }}</td>
+                                @endif
+                                <td>{{ $punches['overtime_in'] ?: '-' }}</td>
+                                <td>{{ $punches['overtime_out'] ?: '-' }}</td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+        @endif
 
         <div class="signoff">
             <div>

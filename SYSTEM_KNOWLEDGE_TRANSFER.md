@@ -22,8 +22,8 @@ Routes are protected by authentication middleware and the `role` middleware alia
 
 | Role | Current access |
 | --- | --- |
-| Super Admin | Dashboard; user, employee, department, position, and employment data management; daily attendance entry and changes; HR DTR and receipts; biometric devices; roles; company profile; settings; activity logs. |
-| HR Admin | HR DTR and receipts; user, employee, department, position, employment type, employee status, and employee-device management. HR Admin is directed to the DTR after login. Daily quick attendance entry, biometric device administration, company profile, settings, roles, and activity logs are not available to HR Admin. |
+| Super Admin | Dashboard; user, employee, department, position, and employment data management; daily attendance entry and changes; HR DTR and receipts; biometric devices; biometrics logs and `.dat` imports; roles; company profile; settings; activity logs. |
+| HR Admin | Dashboard; HR DTR and receipts; read-only biometrics logs; employee, department, position, employment type, employee status, and employee-device management. HR Admin is directed to the DTR after login. Daily quick attendance entry, biometric device administration, company profile, settings, roles, and activity logs are not available to HR Admin. |
 | Employee | Employee attendance page for the employee profile linked to the authenticated account. Records can be filtered and printed, but not edited. |
 | Payroll Officer | A role and permission set are seeded, but a dedicated payroll feature/route group is not currently implemented. |
 | Attendance Officer | A role and permission set are seeded, but a dedicated attendance officer feature/route group is not currently implemented. |
@@ -36,17 +36,18 @@ The sidebar is only a navigation aid; the middleware on routes is the access-con
 
 1. `GET /login` displays the login form.
 2. `POST /login` verifies credentials, regenerates the session, and records a login activity.
-3. Employees are redirected to `/employee/attendance`.
-4. HR Admins are redirected to `/admin/attendance/hr-admin`.
-5. Other authenticated roles are redirected to `/admin/dashboard`.
-6. Users can change their own password at `/change-password`.
-7. Super Admin and HR Admin can manage system users. An administrator can set a new password from the user's edit page; the existing password cannot be viewed because passwords are hashed.
+3. Newly created employee accounts have `must_change_password` set and are redirected to `/change-password`; middleware blocks other authenticated routes until they change the temporary password.
+4. After changing it, employees are redirected to `/employee/attendance`, HR Admins to `/admin/attendance/hr-admin`, and other authenticated roles to `/admin/dashboard`.
+5. Users can change their own password at `/change-password`.
+6. Only Super Admin can manage system users or reset their passwords. The existing password cannot be viewed because passwords are hashed.
 
 Seeded development account emails are `admin@example.com`, `hr@example.com`, `payroll@example.com`, `attendance@example.com`, and `employee@example.com`. The seeders set their initial password to `password`. These are development credentials only: change them before deploying or exposing the system.
 
 ### 3.2 Employee and organization data
 
 - A `User` is a login account. It belongs to a `Role` and may have one linked `Employee`.
+- Creating an employee through Admin > Employees creates an Employee-role login with the temporary password `password`; the user must change it before accessing other authenticated pages.
+- The employee create form accepts an email username and stores it with the fixed `@maptechisi.com` domain.
 - An `Employee` stores the employee number, name, email, biometric identifier, department, position, joining date, status, and active state.
 - A `Position` belongs to a `Department`.
 - Employee create/edit forms filter positions by the selected department. The server also validates that the submitted position belongs to the submitted department.
@@ -60,7 +61,7 @@ Attendance is stored per employee and date with optional check-in, check-out, st
 
 **Daily Attendance** (`/admin/attendance`) is Super Admin only. It lists records for a selected date and contains the quick attendance entry form. Status changes and overtime decisions are also protected by Super Admin route middleware.
 
-**HR Admin DTR** (`/admin/attendance/hr-admin`) supports a date range, an optional employee filter, and status filters for Absent and Leave. The default range is the start of the current month through today; the end date is capped at today. The result is paginated.
+**HR Admin DTR** (`/admin/attendance/hr-admin`) supports a date range, an optional employee filter, and status filters for Absent and Leave. The default range is the start of the current month through today; the end date is capped at today. The result is paginated. Biometric punches with status codes 4 and 5 (Overtime In/Out) are displayed in a separate section and are not mixed with regular check-in/out times; the printable receipt uses the same separation.
 
 For the HR DTR and printable report, the application adds display-only rows for missing weekdays:
 
@@ -97,7 +98,7 @@ The system supports both the ZKTeco ADMS/PUSH flow and a legacy token webhook. P
 3. The serial number must match an active registered biometric device; an unknown serial is not allowed to claim or send data to another device's record.
 4. Device PINs are matched to an employee by biometric ID, employee ID, or employee-device mapping.
 5. Attendance is consolidated into one record per employee per date. Earliest check-in and latest checkout are retained, including when multiple scans arrive together.
-6. When the device sends its registered-user records, the system stores each device PIN and supplied name as an employee-device mapping. Unknown users remain pending for an administrator to match; this does not create login accounts or employee profiles.
+6. When the device sends its registered-user records, the system stores each device PIN and supplied name as an employee-device mapping. Unknown users remain pending for an administrator to match; this does not create login accounts or employee profiles. They can be matched from an employee create/edit form or the Employee Devices module.
 7. The server archives each distinct PIN/timestamp punch and responds to attendance uploads with plain-text `OK: {record-count}`. It persists the received attendance stamp and returns it in the next handshake.
 8. The device polls `GET /iclock/getrequest` for pending attendance queries and posts command results to `/iclock/devicecmd`.
 

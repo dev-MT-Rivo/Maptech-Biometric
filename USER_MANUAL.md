@@ -34,9 +34,9 @@ If the demo seeders are used, these default users exist:
 - attendance@example.com
 - employee@example.com
 
-Default password for seeded users: password
+Default password for seeded users: password. New employee accounts created from Admin > Employees also start with password.
 
-Important: Change passwords immediately after first login.
+Important: Newly created employee accounts must change this temporary password before they can access the rest of the system. Seeded accounts are not automatically forced to change it.
 
 ## 4. Security Basics
 
@@ -60,7 +60,7 @@ Use this page for a quick operational snapshot.
 
 ### 6.1 System Users
 
-Purpose: Create and manage login accounts.
+Purpose: Create and manage login accounts. This module is available to Super Admin only.
 
 Typical actions:
 1. Go to Admin > System Users.
@@ -128,12 +128,16 @@ Typical actions:
 1. Go to Admin > Employees.
 2. Click Create.
 3. Fill required fields.
-4. Save.
+4. Optionally select an imported device user or enter a device ID manually.
+5. Save.
 
 Notes:
 - One system user can only be linked to one employee.
 - Employee ID and email must be unique.
+- Enter the email username only; the system automatically appends `@maptechisi.com`.
 - Biometric ID should match the identifier pushed by the device.
+- A login account is created with the temporary password `password`; the employee must change it at first login.
+- Imported device users can also be matched from the Employee Devices module.
 
 ### 6.6 Employment Types
 
@@ -191,7 +195,7 @@ Available device actions on the details page:
 
 ### 6.10 Biometrics Logs
 
-Purpose: Review individual attendance punch records received through device push, webhook, or pull sync and uploaded ZKTeco ATTLOG files.
+Purpose: Review individual attendance punch records received through device push, webhook, or pull sync and uploaded ZKTeco ATTLOG files. Super Admin and HR Admin can view and filter these logs; only Super Admin can administer biometric devices. Super Admins can upload a `.dat` file from this page using **Import .dat**.
 
 The table preserves the ATTLOG fields PIN, DateTime, Verify, Status, WorkCode, and Reserved. Punch status codes 0–5 are shown as Check In, Check Out, Break Out, Break In, Overtime In, and Overtime Out. Records with unknown PINs remain visible as unmapped. Use the date, PIN, status, and source filters to find records.
 
@@ -211,6 +215,7 @@ There are three attendance views:
 - filter by date range
 - optional filter by employee
 - view each shift as a separate row, including overnight check-out dates
+- review biometric Overtime In/Out punches in a separate section from regular check-in/out; the printable DTR includes the same section
 - view totals for Present, Late, Overtime, and Others
 - paginate through records
 

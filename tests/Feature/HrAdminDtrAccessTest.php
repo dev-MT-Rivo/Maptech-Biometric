@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Attendance;
 use App\Models\BiometricDevice;
+use App\Models\BiometricLog;
 use App\Models\Employee;
 use App\Models\Role;
 use App\Models\User;
@@ -16,7 +17,7 @@ class HrAdminDtrAccessTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_hr_admin_lands_on_the_dtr_and_sees_only_allowed_navigation(): void
+    public function test_hr_admin_can_access_dashboard_and_sees_only_allowed_navigation(): void
     {
         $role = Role::create([
             'name' => 'HR Admin',
@@ -26,7 +27,8 @@ class HrAdminDtrAccessTest extends TestCase
 
         $this->actingAs($user)
             ->get(route('admin.dashboard'))
-            ->assertRedirect(route('admin.attendance.hr-admin'));
+            ->assertOk()
+            ->assertSee('Dashboard');
 
         $this->actingAs($user)
             ->get(route('admin.attendance.hr-admin'))
@@ -36,7 +38,7 @@ class HrAdminDtrAccessTest extends TestCase
             ->assertSee('window.setInterval', false)
             ->assertDontSee('Quick Attendance Entry')
             ->assertDontSee('Biometric Devices')
-            ->assertDontSee('Biometrics Logs')
+            ->assertSee('Biometrics Logs')
             ->assertDontSee('>Filter</button>', false)
             ->assertSee('data-auto-submit-on-change', false)
             ->assertSee('attendanceFilterForm.requestSubmit()', false)
@@ -44,6 +46,66 @@ class HrAdminDtrAccessTest extends TestCase
             ->assertDontSee('Activity Logs')
             ->assertDontSee('Settings')
             ->assertDontSee('Roles');
+    }
+
+    public function test_overtime_punches_are_separate_from_regular_times_in_dtr_and_receipt(): void
+    {
+        $role = Role::create(['name' => 'HR Admin', 'permissions' => []]);
+        $user = User::factory()->create(['role_id' => $role->id]);
+        $employee = Employee::create([
+            'user_id' => User::factory()->create()->id,
+            'employee_id' => 'EMP-OT-SEPARATION',
+            'first_name' => 'Overtime',
+            'last_name' => 'Employee',
+            'email' => 'overtime-separation@example.test',
+            'joining_date' => '2026-01-01',
+        ]);
+        Attendance::create([
+            'employee_id' => $employee->id,
+            'attendance_date' => '2026-10-12',
+            'check_in_time' => '08:00:00',
+            'check_out_time' => '16:00:00',
+            'status' => 'Present',
+            'source' => 'Test',
+        ]);
+        BiometricLog::create([
+            'employee_id' => $employee->id,
+            'ingest_source' => 'device_pull',
+            'pin' => '1001',
+            'occurred_at' => '2026-10-12 16:30:00',
+            'status_code' => '4',
+        ]);
+        BiometricLog::create([
+            'employee_id' => $employee->id,
+            'ingest_source' => 'device_pull',
+            'pin' => '1001',
+            'occurred_at' => '2026-10-12 18:00:00',
+            'status_code' => '5',
+        ]);
+
+        $filters = [
+            'date_from' => '2026-10-12',
+            'date_to' => '2026-10-12',
+            'employee_id' => $employee->id,
+        ];
+
+        $this->actingAs($user)
+            ->get(route('admin.attendance.hr-admin', $filters))
+            ->assertOk()
+            ->assertSee('Overtime Punches')
+            ->assertSee('Overtime In')
+            ->assertSee('Overtime Out')
+            ->assertSee('08:00:00 AM')
+            ->assertSee('04:00:00 PM')
+            ->assertSee('04:30:00 PM')
+            ->assertSee('06:00:00 PM');
+
+        $this->actingAs($user)
+            ->get(route('admin.attendance.receipt', array_merge($filters, ['scope' => 'single'])))
+            ->assertOk()
+            ->assertSee('Overtime Punches')
+            ->assertSee('04:30:00 PM')
+            ->assertSee('06:00:00 PM');
     }
 
     public function test_hr_admin_cannot_access_removed_fill_missing_time_feature(): void

@@ -6,7 +6,15 @@
 <div class="content-wrapper employees-index-page">
     <div class="row mb-4">
         <div class="col-md-6"><h1 class="h3"><i class="fas fa-users"></i> Employees</h1></div>
-        <div class="col-md-6 text-end"><a href="{{ route('admin.employees.create') }}" class="btn btn-primary"><i class="fas fa-plus"></i> Add New Employee</a></div>
+        <div class="col-md-6 text-end d-flex justify-content-end gap-2">
+            <a href="{{ route('admin.employee-devices.index') }}" class="btn btn-light">
+                <i class="fas fa-fingerprint"></i> Device users
+                @if($pendingDeviceUserCount)
+                <span class="badge bg-warning text-dark ms-1">{{ $pendingDeviceUserCount }} pending</span>
+                @endif
+            </a>
+            <a href="{{ route('admin.employees.create') }}" class="btn btn-primary"><i class="fas fa-plus"></i> Add New Employee</a>
+        </div>
     </div>
 
     <div class="card">
@@ -18,6 +26,7 @@
                         <th>Name</th>
                         <th>Department</th>
                         <th>Position</th>
+                        <th>Device users</th>
                         <th>Status</th>
                         <th>Actions</th>
                     </tr>
@@ -29,6 +38,19 @@
                         <td class="employee-name-cell"><strong>{{ $employee->full_name }}</strong></td>
                         <td>{{ $employee->department?->name ?? '-' }}</td>
                         <td>{{ $employee->position?->name ?? '-' }}</td>
+                        <td>
+                            @forelse($employee->devices->take(2) as $device)
+                            <div>
+                                @if($device->device_user_name)<small class="d-block text-muted">{{ $device->device_user_name }}</small>@endif
+                                <code>{{ $device->device_identifier }}</code>@if($device->is_primary) <span class="badge bg-success">Primary</span>@endif
+                            </div>
+                            @empty
+                            <span class="text-muted">Not mapped</span>
+                            @endforelse
+                            @if($employee->devices->count() > 2)
+                            <small class="text-muted">+{{ $employee->devices->count() - 2 }} more</small>
+                            @endif
+                        </td>
                         <td class="employee-status-cell"><span class="badge {{ $employee->is_active ? 'bg-success' : 'bg-secondary' }}">{{ $employee->employment_status }}</span></td>
                         <td class="employee-actions-cell">
                             <a href="{{ route('admin.employees.show', $employee) }}" class="btn btn-sm btn-info"><i class="fas fa-eye"></i></a>
@@ -41,7 +63,7 @@
                         </td>
                     </tr>
                     @empty
-                    <tr><td colspan="6" class="text-center text-muted py-3">No employees found.</td></tr>
+                    <tr><td colspan="7" class="text-center text-muted py-3">No employees found.</td></tr>
                     @endforelse
                 </tbody>
             </table>
@@ -55,7 +77,7 @@
 @section('styles')
 <style>
     .employees-index-table {
-        min-width: 860px;
+        min-width: 980px;
     }
 
     .employees-index-table thead th {
@@ -78,6 +100,10 @@
         line-height: 1.35;
     }
 
+    .employees-index-table td code {
+        white-space: nowrap;
+    }
+
     .employees-index-table .employee-actions-cell {
         min-width: 132px;
     }
@@ -93,6 +119,7 @@
 
         .employees-index-page .col-md-6.text-end {
             text-align: left !important;
+            justify-content: flex-start !important;
         }
     }
 </style>

@@ -33,7 +33,7 @@ class AttendanceDatImportTest extends TestCase
         $this->actingAs($admin)
             ->get(route('admin.attendance.import'))
             ->assertOk()
-            ->assertSee('Upload attendance file')
+            ->assertSee('Import biometrics logs')
             ->assertSee('Main Office Terminal');
 
         $this->actingAs($admin)
@@ -107,6 +107,27 @@ class AttendanceDatImportTest extends TestCase
         $this->actingAs($hrAdmin)
             ->post(route('admin.attendance.import.store'))
             ->assertForbidden();
+    }
+
+    public function test_dat_import_is_available_from_biometrics_logs_not_daily_attendance(): void
+    {
+        $admin = $this->createSuperAdmin();
+
+        $this->actingAs($admin)
+            ->get(route('admin.attendance.index'))
+            ->assertOk()
+            ->assertDontSee('Import .dat');
+
+        $this->actingAs($admin)
+            ->get(route('admin.biometric-logs.index'))
+            ->assertOk()
+            ->assertSee('Import .dat')
+            ->assertSee(route('admin.attendance.import'));
+
+        $this->assertSame(
+            '/admin/biometric-logs/import',
+            parse_url(route('admin.attendance.import'), PHP_URL_PATH)
+        );
     }
 
     public function test_import_recognizes_status_before_verify_rows(): void

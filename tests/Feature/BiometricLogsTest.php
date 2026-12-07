@@ -108,14 +108,15 @@ class BiometricLogsTest extends TestCase
             ->assertSee('Overtime In');
     }
 
-    public function test_biometrics_logs_are_super_admin_only(): void
+    public function test_hr_admin_can_access_biometrics_logs(): void
     {
         $role = Role::create(['name' => 'HR Admin', 'permissions' => []]);
         $user = User::factory()->create(['role_id' => $role->id]);
 
         $this->actingAs($user)
             ->get(route('admin.biometric-logs.index'))
-            ->assertForbidden();
+            ->assertOk()
+            ->assertSee('Biometrics Logs');
     }
 
     public function test_webhook_attendance_rows_are_archived_with_their_source_fields(): void

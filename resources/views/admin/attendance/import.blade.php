@@ -1,16 +1,16 @@
 @extends('layouts.app')
 
-@section('title', 'Import Attendance')
+@section('title', 'Import Biometrics Logs')
 
 @section('content')
 <div class="content-wrapper attendance-import-page">
     <div class="page-header">
         <div>
-            <h1 class="page-title"><i class="fas fa-file-import"></i> Import attendance</h1>
-            <p class="page-subtitle">Upload a ZKTeco attendance .dat file to import historical punches.</p>
+            <h1 class="page-title"><i class="fas fa-file-import"></i> Import biometrics logs</h1>
+            <p class="page-subtitle">Upload a ZKTeco ATTLOG .dat file to save historical biometric punches.</p>
         </div>
-        <a href="{{ route('admin.attendance.index') }}" class="btn btn-light">
-            <i class="fas fa-arrow-left me-1"></i> Back to attendance
+        <a href="{{ route('admin.biometric-logs.index') }}" class="btn btn-light">
+            <i class="fas fa-arrow-left me-1"></i> Back to biometrics logs
         </a>
     </div>
 
@@ -63,7 +63,7 @@
                 <div class="attendance-import-card-heading">
                     <span class="attendance-import-icon"><i class="fas fa-cloud-arrow-up"></i></span>
                     <div>
-                        <h2 class="h6 mb-1">Upload attendance file</h2>
+                        <h2 class="h6 mb-1">Upload ATTLOG file</h2>
                         <p class="text-muted small mb-0">Accepted format: tab-separated ZKTeco ATTLOG .dat, up to 10 MB.</p>
                     </div>
                 </div>
@@ -100,7 +100,7 @@
                         </div>
                     </div>
                     <div class="attendance-import-footer">
-                        <a href="{{ route('admin.attendance.index') }}" class="btn btn-light">Cancel</a>
+                        <a href="{{ route('admin.biometric-logs.index') }}" class="btn btn-light">Cancel</a>
                         <button type="submit" class="btn btn-primary"><i class="fas fa-file-import me-1"></i> Import attendance</button>
                     </div>
                 </form>

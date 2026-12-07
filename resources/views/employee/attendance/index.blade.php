@@ -10,7 +10,7 @@
     </div>
 </div>
 
-<div class="card mb-4">
+<div class="card mb-4 no-print">
     <div class="card-body">
         <form method="GET" action="{{ route('employee.attendance.index') }}" class="row g-3 align-items-end">
             <div class="col-md-4">
@@ -29,7 +29,7 @@
     </div>
 </div>
 
-<div class="row g-3 mb-4">
+<div class="row g-3 mb-4 no-print">
     <div class="col-md-6 col-xl-3">
         <div class="stat-card">
             <div>
@@ -135,6 +135,7 @@
                                             {{ filled($attendance->absence_reflection) ? 'Update Reflection' : 'Submit Reflection' }}
                                         </button>
                                     </form>
+                                    <div class="absence-reflection-print">{{ $attendance->absence_reflection ?: '—' }}</div>
                                 @else
                                     {{ $attendance->absence_reflection ?: '—' }}
                                 @endif
@@ -152,31 +153,66 @@
 </div>
 
 <style>
+    .absence-reflection-print {
+        display: none;
+    }
+
     @media print {
-        body {
-            background: #fff !important;
+        @page {
+            size: landscape;
+            margin: 12mm;
         }
 
-        .absence-reflection-form button {
-            display: none;
+        html,
+        body {
+            width: 100% !important;
+            height: auto !important;
+            min-height: 0 !important;
+            overflow: visible !important;
+            background: #fff !important;
+            color: #111827 !important;
         }
 
         .app-navbar,
         .app-sidebar,
         .sidebar-overlay,
-        .btn,
-        .form-control,
-        .page-header,
-        .stat-card,
-        .card-header .badge,
-        .d-flex.gap-2,
         .no-print {
             display: none !important;
         }
 
+        .app-shell {
+            display: block !important;
+            width: 100% !important;
+            height: auto !important;
+            min-height: 0 !important;
+            overflow: visible !important;
+        }
+
         .app-main {
+            display: block !important;
+            width: 100% !important;
+            min-width: 0 !important;
+            max-width: none !important;
+            height: auto !important;
+            min-height: 0 !important;
+            overflow: visible !important;
             padding: 0 !important;
+            margin: 0 !important;
             background: #fff !important;
+        }
+
+        .page-header {
+            display: block !important;
+            margin: 0 0 12px !important;
+        }
+
+        .page-title {
+            color: #111827 !important;
+            font-size: 18pt !important;
+        }
+
+        .page-title i {
+            display: none !important;
         }
 
         .card {
@@ -184,8 +220,66 @@
             border: 1px solid #d1d5db !important;
         }
 
-        .table {
-            font-size: 12px;
+        .table-responsive,
+        .print-table {
+            display: block !important;
+            width: 100% !important;
+            max-width: none !important;
+            overflow: visible !important;
+        }
+
+        .print-table table {
+            width: 100% !important;
+            min-width: 0 !important;
+            table-layout: fixed !important;
+        }
+
+        .print-table thead {
+            display: table-header-group;
+        }
+
+        .print-table tr {
+            break-inside: avoid;
+            page-break-inside: avoid;
+        }
+
+        .print-table th,
+        .print-table td {
+            padding: 4px !important;
+            font-size: 8pt !important;
+            white-space: normal !important;
+            overflow-wrap: anywhere;
+        }
+
+        .print-table th:nth-child(1),
+        .print-table td:nth-child(1) { width: 10%; }
+        .print-table th:nth-child(2),
+        .print-table td:nth-child(2) { width: 11%; }
+        .print-table th:nth-child(3),
+        .print-table td:nth-child(3) { width: 13%; }
+        .print-table th:nth-child(4),
+        .print-table td:nth-child(4) { width: 11%; }
+        .print-table th:nth-child(5),
+        .print-table td:nth-child(5) { width: 10%; }
+        .print-table th:nth-child(6),
+        .print-table td:nth-child(6) { width: 15%; }
+        .print-table th:nth-child(7),
+        .print-table td:nth-child(7) { width: 30%; }
+
+        .absence-reflection-form {
+            display: none !important;
+        }
+
+        .absence-reflection-print {
+            display: block !important;
+            white-space: pre-wrap;
+            overflow-wrap: anywhere;
+        }
+
+        .badge {
+            color: #111827 !important;
+            background: transparent !important;
+            border: 1px solid #6b7280;
         }
     }
 </style>

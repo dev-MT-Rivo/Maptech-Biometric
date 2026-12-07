@@ -53,10 +53,13 @@
                                 @error('employee_id')<div class="invalid-feedback">{{ $message }}</div>@enderror
                             </div>
                             <div class="col-md-6">
-                                <label for="email" class="form-label">Email / login username <span class="text-danger">*</span></label>
-                                <input id="email" type="email" name="email" class="form-control @error('email') is-invalid @enderror" value="{{ old('email') }}" autocomplete="email" required>
+                                <label for="email_username" class="form-label">Email username <span class="text-danger">*</span></label>
+                                <div class="input-group">
+                                    <input id="email_username" type="text" name="email_username" class="form-control @error('email_username') is-invalid @enderror" value="{{ old('email_username') }}" placeholder="e.g. maya.santos" autocomplete="username" autocapitalize="none" required>
+                                    <span class="input-group-text">@maptechisi.com</span>
+                                </div>
                                 <div class="form-text">This email is used for the employee profile and their login account.</div>
-                                @error('email')<div class="invalid-feedback">{{ $message }}</div>@enderror
+                                @error('email_username')<div class="text-danger small mt-1">{{ $message }}</div>@enderror
                             </div>
                             <div class="col-md-6">
                                 <label for="phone" class="form-label">Phone</label>
@@ -153,17 +156,8 @@
                         </div>
                     </div>
                     <div class="card-body">
-                        <div class="row g-3">
-                            <div class="col-md-6">
-                                <label for="password" class="form-label">Initial password <span class="text-danger">*</span></label>
-                                <input id="password" type="password" name="password" class="form-control @error('password') is-invalid @enderror" autocomplete="new-password" required>
-                                <div class="form-text">Use at least 8 characters.</div>
-                                @error('password')<div class="invalid-feedback">{{ $message }}</div>@enderror
-                            </div>
-                            <div class="col-md-6">
-                                <label for="password_confirmation" class="form-label">Confirm password <span class="text-danger">*</span></label>
-                                <input id="password_confirmation" type="password" name="password_confirmation" class="form-control" autocomplete="new-password" required>
-                            </div>
+                        <div class="alert alert-warning mb-0" role="status">
+                            The temporary password is <strong>password</strong>. Employees must change it before accessing their account.
                         </div>
                     </div>
                 </div>
@@ -178,10 +172,23 @@
                     </div>
                     <div class="card-body">
                         <div class="row g-3">
+                            <div class="col-12">
+                                <label for="pending_device_user_id" class="form-label">Imported device user</label>
+                                <select id="pending_device_user_id" name="pending_device_user_id" class="form-select @error('pending_device_user_id') is-invalid @enderror">
+                                    <option value="">No imported user — enter an ID below if needed</option>
+                                    @foreach($pendingDeviceUsers as $deviceUser)
+                                    <option value="{{ $deviceUser->id }}" @selected(old('pending_device_user_id') == $deviceUser->id)>
+                                        {{ $deviceUser->device_user_name ?: 'Unnamed device user' }} · ID {{ $deviceUser->device_identifier }} · {{ $deviceUser->biometricDevice?->name ?: ($deviceUser->device_name ?: 'Unknown terminal') }}
+                                    </option>
+                                    @endforeach
+                                </select>
+                                <div class="form-text">Selecting an imported user links it directly to this employee. You can also enter a device ID manually, but not both.</div>
+                                @error('pending_device_user_id')<div class="invalid-feedback">{{ $message }}</div>@enderror
+                            </div>
                             <div class="col-md-6">
-                                <label for="device_identifier" class="form-label">Biometric device user ID</label>
+                                <label for="device_identifier" class="form-label">Manual device user ID</label>
                                 <input id="device_identifier" type="text" name="device_identifier" class="form-control @error('device_identifier') is-invalid @enderror" value="{{ old('device_identifier') }}" placeholder="e.g. 10025">
-                                <div class="form-text">Saved as the employee's biometric ID and primary device mapping.</div>
+                                <div class="form-text">Use this if the user has not been imported from a terminal yet.</div>
                                 @error('device_identifier')<div class="invalid-feedback">{{ $message }}</div>@enderror
                             </div>
                             <div class="col-md-6">

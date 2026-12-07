@@ -41,6 +41,13 @@ class LoginController extends Controller
 
             $user = Auth::user();
 
+            if ($user && $user->getAttribute('must_change_password')) {
+                return redirect()->route('change-password')->with(
+                    'password_change_required',
+                    'Change your temporary password before accessing your account.'
+                );
+            }
+
             if ($user && $user->hasRole('Employee')) {
                 return redirect()->intended(route('employee.attendance.index'));
             }
@@ -77,7 +84,11 @@ class LoginController extends Controller
         ]);
 
         $user = Auth::user();
-        $user->update(['password' => $request->password]);
+        $mustChangePassword = $user->getAttribute('must_change_password');
+        $user->update([
+            'password' => $request->input('password'),
+            'must_change_password' => false,
+        ]);
 
         ActivityLog::create([
             'user_id' => Auth::id(),
@@ -86,6 +97,18 @@ class LoginController extends Controller
             'ip_address' => $request->ip(),
             'user_agent' => $request->userAgent(),
         ]);
+
+        if ($mustChangePassword && $user->hasRole('Employee')) {
+            return redirect()->route('employee.attendance.index')->with('success', 'Password changed successfully.');
+        }
+
+        if ($mustChangePassword && $user->hasRole('HR Admin')) {
+            return redirect()->route('admin.attendance.hr-admin')->with('success', 'Password changed successfully.');
+        }
+
+        if ($mustChangePassword) {
+            return redirect()->route('admin.dashboard')->with('success', 'Password changed successfully.');
+        }
 
         return back()->with('success', 'Password changed successfully.');
     }

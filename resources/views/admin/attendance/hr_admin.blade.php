@@ -362,6 +362,39 @@
             </div>
         @endif
     </div>
+
+    @if($overtimePunches->isNotEmpty())
+        <section class="card mt-4" aria-labelledby="overtime-punches-heading">
+            <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <h2 id="overtime-punches-heading" class="h5 mb-0">Overtime Punches</h2>
+                <span class="text-muted small">Overtime In/Out device punches are listed separately from regular Check In/Out.</span>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead>
+                        <tr>
+                            <th>Date</th>
+                            <th>Employee</th>
+                            <th>Employee ID</th>
+                            <th>Overtime In</th>
+                            <th>Overtime Out</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach($overtimePunches as $punches)
+                            <tr>
+                                <td class="text-nowrap">{{ \Illuminate\Support\Carbon::parse($punches['date'])->format('M d, Y') }}</td>
+                                <td>{{ $punches['employee']?->full_name ?? 'Unknown' }}</td>
+                                <td>{{ $punches['employee_id'] ?? '—' }}</td>
+                                <td>{{ $punches['overtime_in'] ?: '—' }}</td>
+                                <td>{{ $punches['overtime_out'] ?: '—' }}</td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    @endif
 </div>
 
 <style>

@@ -60,4 +60,30 @@ class SystemUserPasswordResetTest extends TestCase
 
         $this->assertTrue(Hash::check('old-password', $target->fresh()->password));
     }
+
+    public function test_hr_admin_cannot_access_system_user_management(): void
+    {
+        $hrRole = Role::create(['name' => 'HR Admin']);
+        $employeeRole = Role::create(['name' => 'Employee']);
+        $hrAdmin = User::factory()->create(['role_id' => $hrRole->id]);
+        $target = User::factory()->create([
+            'role_id' => $employeeRole->id,
+            'password' => Hash::make('old-password'),
+        ]);
+
+        $this->actingAs($hrAdmin)
+            ->get(route('admin.system-users.index'))
+            ->assertForbidden();
+
+        $this->post(route('admin.system-users.password', $target), [
+            'password' => 'new-password-123',
+            'password_confirmation' => 'new-password-123',
+        ])->assertForbidden();
+
+        $this->get(route('admin.employees.index'))
+            ->assertOk()
+            ->assertDontSee('System Users');
+
+        $this->assertTrue(Hash::check('old-password', $target->fresh()->password));
+    }
 }
