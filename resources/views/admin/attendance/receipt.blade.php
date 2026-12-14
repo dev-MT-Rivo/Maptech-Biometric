@@ -418,6 +418,11 @@
                 </thead>
                 <tbody>
                     @forelse($attendances as $attendance)
+                        @php
+                            $timeCorrectionReasons = $attendance->timeCorrectionReasons();
+                            $showAttendanceSource = $timeCorrectionReasons === []
+                                || $attendance->source !== 'Attendance Reconciliation';
+                        @endphp
                         <tr>
                             @if(($scope ?? 'single') === 'all')
                                 <td>{{ $attendance->employee?->full_name ?? 'Unknown' }}</td>
@@ -428,7 +433,14 @@
                             <td>{{ $attendance->check_out_time ? ($attendance->check_out_date?->format('M d, Y') ?? $attendance->attendance_date?->format('M d, Y') ?? '-') : '-' }}</td>
                             <td>{{ $attendance->check_out_time ? \Illuminate\Support\Carbon::parse($attendance->check_out_time)->format('h:i:s A') : '-' }}</td>
                             <td>{{ $attendance->status }}</td>
-                            <td>{{ $attendance->source ?? '-' }}</td>
+                            <td>
+                                @if($showAttendanceSource)
+                                    <div>{{ $attendance->source ?? '-' }}</div>
+                                @endif
+                                @foreach($timeCorrectionReasons as $reason)
+                                    <div class="small mt-1">Reason: ({{ $reason }})</div>
+                                @endforeach
+                            </td>
                             <td>{{ $attendance->status === 'Absent' ? ($attendance->absence_reflection ?: 'Not submitted') : '—' }}</td>
                         </tr>
                     @empty

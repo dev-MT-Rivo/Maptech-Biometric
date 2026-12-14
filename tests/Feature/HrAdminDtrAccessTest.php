@@ -108,6 +108,79 @@ class HrAdminDtrAccessTest extends TestCase
             ->assertSee('06:00:00 PM');
     }
 
+    public function test_deactivated_employees_are_excluded_from_attendance_dtr_and_printed_receipt(): void
+    {
+        $hrRole = Role::create(['name' => 'HR Admin', 'permissions' => []]);
+        $superAdminRole = Role::create(['name' => 'Super Admin', 'permissions' => []]);
+        $hrAdmin = User::factory()->create(['role_id' => $hrRole->id]);
+        $superAdmin = User::factory()->create(['role_id' => $superAdminRole->id]);
+
+        $activeEmployee = Employee::create([
+            'user_id' => User::factory()->create()->id,
+            'employee_id' => 'EMP-DTR-ACTIVE',
+            'first_name' => 'Active',
+            'last_name' => 'Dtr',
+            'email' => 'active-dtr@example.test',
+            'joining_date' => '2026-01-01',
+        ]);
+        $inactiveEmployee = Employee::create([
+            'user_id' => User::factory()->create()->id,
+            'employee_id' => 'EMP-DTR-INACTIVE',
+            'first_name' => 'Inactive',
+            'last_name' => 'Dtr',
+            'email' => 'inactive-dtr@example.test',
+            'joining_date' => '2026-01-01',
+            'is_active' => false,
+        ]);
+
+        foreach ([$activeEmployee, $inactiveEmployee] as $employee) {
+            Attendance::create([
+                'employee_id' => $employee->id,
+                'attendance_date' => '2026-10-12',
+                'check_in_time' => '08:00:00',
+                'check_out_time' => '16:00:00',
+                'status' => 'Present',
+                'source' => 'Test',
+            ]);
+        }
+
+        $filters = [
+            'date_from' => '2026-10-12',
+            'date_to' => '2026-10-12',
+        ];
+
+        $this->actingAs($hrAdmin)
+            ->get(route('admin.attendance.hr-admin', $filters))
+            ->assertOk()
+            ->assertSee('EMP-DTR-ACTIVE')
+            ->assertDontSee('EMP-DTR-INACTIVE');
+
+        $this->actingAs($hrAdmin)
+            ->get(route('admin.attendance.receipt', array_merge($filters, ['scope' => 'all'])))
+            ->assertOk()
+            ->assertSee('EMP-DTR-ACTIVE')
+            ->assertDontSee('EMP-DTR-INACTIVE');
+
+        $this->actingAs($superAdmin)
+            ->get(route('admin.attendance.index', ['date' => '2026-10-12']))
+            ->assertOk()
+            ->assertSee('EMP-DTR-ACTIVE')
+            ->assertDontSee('EMP-DTR-INACTIVE');
+
+        $this->actingAs($hrAdmin)
+            ->get(route('admin.attendance.hr-admin', array_merge($filters, [
+                'employee_id' => $inactiveEmployee->id,
+            ])))
+            ->assertNotFound();
+
+        $this->actingAs($hrAdmin)
+            ->get(route('admin.attendance.receipt', array_merge($filters, [
+                'scope' => 'single',
+                'employee_id' => $inactiveEmployee->id,
+            ])))
+            ->assertNotFound();
+    }
+
     public function test_hr_admin_can_fill_only_missing_punches_with_a_required_reason(): void
     {
         $role = Role::create([
@@ -196,6 +269,13 @@ class HrAdminDtrAccessTest extends TestCase
             ->assertSee('Supervisor confirmed the missed punch.')
             ->assertDontSee('Attendance Reconciliation')
             ->assertDontSee('Original attendance note.');
+
+        $this->actingAs($user)
+            ->get(route('admin.attendance.receipt', array_merge($filters, ['scope' => 'single'])))
+            ->assertOk()
+            ->assertSee('Reason: (Employee forgot to punch out.')
+            ->assertSee('Supervisor confirmed the missed punch.')
+            ->assertDontSee('Attendance Reconciliation');
 
         $this->actingAs($user)
             ->from(route('admin.attendance.hr-admin', $filters))

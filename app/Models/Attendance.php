@@ -41,6 +41,16 @@ class Attendance extends Model
         return $this->belongsTo(User::class, 'overtime_approved_by');
     }
 
+    public function timeCorrectionReasons(): array
+    {
+        return collect(preg_split('/(?=HR attendance correction \()/', $this->notes ?? ''))
+            ->map(fn ($note) => trim($note))
+            ->filter(fn ($note) => str_starts_with($note, 'HR attendance correction ('))
+            ->map(fn ($note) => \Illuminate\Support\Str::after($note, '): '))
+            ->values()
+            ->all();
+    }
+
     public static function isOvertimeCheckout(?string $checkOutTime): bool
     {
         if (empty($checkOutTime)) {

@@ -13,16 +13,21 @@ return new class extends Migration
             $table->boolean('is_active')->default(true)->after('password');
         });
 
-        DB::table('users')
-            ->whereIn('id', function ($query) {
-                $query->select('user_id')
-                    ->from('employees')
-                    ->where(function ($query) {
-                        $query->where('is_active', false)
-                            ->orWhereNotNull('deleted_at');
-                    });
-            })
-            ->update(['is_active' => false]);
+        $employeeRoleId = DB::table('roles')->where('name', 'Employee')->value('id');
+
+        if ($employeeRoleId !== null) {
+            DB::table('users')
+                ->where('role_id', $employeeRoleId)
+                ->whereIn('id', function ($query) {
+                    $query->select('user_id')
+                        ->from('employees')
+                        ->where(function ($query) {
+                            $query->where('is_active', false)
+                                ->orWhereNotNull('deleted_at');
+                        });
+                })
+                ->update(['is_active' => false]);
+        }
     }
 
     public function down(): void

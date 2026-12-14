@@ -749,9 +749,10 @@ class EmployeeController extends Controller
                 'monthly_salary' => $validated['monthly_salary'] ?? null,
                 'is_active' => $request->boolean('is_active'),
             ]);
-            User::whereKey($employee->user_id)->update([
-                'is_active' => $employee->is_active,
-            ]);
+            $user = User::find($employee->user_id);
+            if ($user?->hasRole('Employee')) {
+                $user->update(['is_active' => $employee->is_active]);
+            }
 
             if (! empty($validated['pending_device_user_id'])) {
                 $this->attachPendingDeviceUser(
@@ -800,8 +801,10 @@ class EmployeeController extends Controller
             $user = User::whereKey($employee->user_id)
                 ->lockForUpdate()
                 ->firstOrFail();
-            $user->is_active = $isActive;
-            $user->save();
+            if ($user->hasRole('Employee')) {
+                $user->is_active = $isActive;
+                $user->save();
+            }
 
             ActivityLog::create([
                 'user_id' => Auth::id(),

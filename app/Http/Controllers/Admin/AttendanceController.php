@@ -28,11 +28,14 @@ class AttendanceController extends Controller
         $absenceReconciler->reconcile($date, $date);
 
         $attendances = Attendance::with(['employee.department', 'employee.position', 'employee.status'])
+            ->whereHas('employee', fn ($query) => $query->where('is_active', true))
             ->whereDate('attendance_date', $date)
             ->orderBy('check_in_time')
             ->get();
 
-        $employees = Employee::orderBy('first_name', 'asc')->get();
+        $employees = Employee::where('is_active', true)
+            ->orderBy('first_name', 'asc')
+            ->get();
 
         return view('admin.attendance.index', compact('attendances', 'date', 'employees'));
     }
@@ -138,12 +141,16 @@ class AttendanceController extends Controller
         $employeeId = $request->get('employee_id');
         $status = $request->get('status');
 
-        $employees = Employee::with(['department', 'position', 'status'])
+        $employees = Employee::where('is_active', true)
+            ->with(['department', 'position', 'status'])
             ->orderBy('first_name', 'asc')
             ->get();
-        $selectedEmployee = $employeeId ? Employee::findOrFail($employeeId) : null;
+        $selectedEmployee = $employeeId
+            ? Employee::where('is_active', true)->findOrFail($employeeId)
+            : null;
 
         $query = Attendance::with(['employee.department', 'employee.position', 'employee.status'])
+            ->whereHas('employee', fn ($query) => $query->where('is_active', true))
             ->whereDate('attendance_date', '>=', $dateFrom)
             ->whereDate('attendance_date', '<=', $dateTo);
 
@@ -294,6 +301,7 @@ class AttendanceController extends Controller
     {
         return BiometricLog::query()
             ->with('employee')
+            ->whereHas('employee', fn ($query) => $query->where('is_active', true))
             ->whereNotNull('employee_id')
             ->whereIn('status_code', ['4', '5'])
             ->whereDate('occurred_at', '>=', $dateFrom)
@@ -333,12 +341,16 @@ class AttendanceController extends Controller
         $absenceReconciler->reconcile($dateFrom, $dateTo);
         $employeeId = $request->get('employee_id');
 
-        $employee = ($scope === 'single' && $employeeId) ? Employee::findOrFail($employeeId) : null;
-        $employees = Employee::with(['department', 'position', 'status'])
+        $employee = ($scope === 'single' && $employeeId)
+            ? Employee::where('is_active', true)->findOrFail($employeeId)
+            : null;
+        $employees = Employee::where('is_active', true)
+            ->with(['department', 'position', 'status'])
             ->orderBy('first_name', 'asc')
             ->get();
 
         $query = Attendance::with(['employee.department', 'employee.position', 'employee.status'])
+            ->whereHas('employee', fn ($query) => $query->where('is_active', true))
             ->whereDate('attendance_date', '>=', $dateFrom)
             ->whereDate('attendance_date', '<=', $dateTo);
 

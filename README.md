@@ -39,6 +39,32 @@ Open `http://127.0.0.1:8000`. Seeded development accounts use the password `pass
 
 For ZKTeco PUSH, the device must be able to reach the host's LAN address on port 8000. Bind to `0.0.0.0` as above, configure the device to use the host's LAN URL, and allow the port only on a trusted private network. Do not expose the development server to the public internet.
 
+## Employee and attendance features
+
+### Employee management
+
+Super Admins and HR Admins can export active employees to CSV or import new employees from the Employees page. Imports require these columns, in this order:
+
+```text
+employee_id, first_name, last_name, email, phone, date_of_birth, gender, address, department, position, joining_date, employment_type, employee_status, employment_status, biometric_id, device_name, monthly_salary, is_active
+```
+
+Every imported row must include a biometric ID. Optional profile values may be blank, but all headers must be present. Dates use `YYYY-MM-DD`; department, position, employment type, and employee status names must match existing records. Existing employee IDs are skipped rather than updated. New employee logins use the temporary password `password` and require a password change at first login. Imported employees marked inactive have their Employee-role login disabled.
+
+Use **Deactivate** to retain an employee profile without listing it among active employees. Deactivated profiles appear under **Inactive employees** and can be reactivated. Deactivation disables the linked Employee-role login while retaining attendance and other records. Previously deleted employee profiles are also available there for reactivation.
+
+### HR attendance and DTR
+
+The HR Admin DTR is available at `/admin/attendance/hr-admin` to Super Admins and HR Admins. It supports date, employee, and status filters, and printable DTRs for one or all employees. Deactivated employees and their attendance history are omitted from DTRs and attendance lists.
+
+HR can fill a missing check-in or check-out, but cannot change a punch that already exists. A reason is required. It appears in the DTR Source column and on printed receipts as:
+
+```text
+Reason: (submitted reason)
+```
+
+When a correction reason is shown, the `Attendance Reconciliation` source label is hidden.
+
 ## Initial ZKTeco and employee setup
 
 1. Open the ZKTeco device web interface and go to **Cloud Server**, **Network**, or the ADMS/PUSH settings section. The exact menu name depends on the device model.

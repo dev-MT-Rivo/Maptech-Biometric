@@ -101,6 +101,19 @@ class EmployeeInactiveTest extends TestCase
         ]);
     }
 
+    public function test_employee_inactive_flag_does_not_block_admin_login(): void
+    {
+        $admin = User::factory()->create([
+            'role_id' => Role::create(['name' => 'Super Admin', 'permissions' => []])->id,
+            'is_active' => false,
+        ]);
+
+        $this->post(route('login.post'), [
+            'email' => $admin->email,
+            'password' => 'password',
+        ])->assertRedirect(route('admin.dashboard'));
+    }
+
     private function userWithRole(string $roleName): User
     {
         $role = Role::firstOrCreate(

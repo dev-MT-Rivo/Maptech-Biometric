@@ -260,11 +260,8 @@
                 <tbody>
                     @forelse($attendances as $attendance)
                         @php
-                            $timeCorrectionReasons = collect(preg_split('/(?=HR attendance correction \()/', $attendance->notes ?? ''))
-                                ->map(fn ($note) => trim($note))
-                                ->filter(fn ($note) => str_starts_with($note, 'HR attendance correction ('))
-                                ->map(fn ($note) => \Illuminate\Support\Str::after($note, '): '));
-                            $showAttendanceSource = $timeCorrectionReasons->isEmpty()
+                            $timeCorrectionReasons = $attendance->timeCorrectionReasons();
+                            $showAttendanceSource = $timeCorrectionReasons === []
                                 || $attendance->source !== 'Attendance Reconciliation';
                         @endphp
                         <tr

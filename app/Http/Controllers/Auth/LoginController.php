@@ -26,9 +26,20 @@ class LoginController extends Controller
             'email' => 'required|email',
             'password' => 'required',
         ]);
-        $credentials['is_active'] = true;
 
         if (Auth::attempt($credentials, $request->filled('remember'))) {
+            $user = Auth::user();
+
+            if ($user?->hasRole('Employee') && ! $user->is_active) {
+                Auth::logout();
+                $request->session()->invalidate();
+                $request->session()->regenerateToken();
+
+                return back()->withErrors([
+                    'email' => 'The provided credentials do not match our records.',
+                ])->onlyInput('email');
+            }
+
             $request->session()->regenerate();
 
             // Log the activity
@@ -39,8 +50,6 @@ class LoginController extends Controller
                 'ip_address' => $request->ip(),
                 'user_agent' => $request->userAgent(),
             ]);
-
-            $user = Auth::user();
 
             if ($user && $user->getAttribute('must_change_password')) {
                 return redirect()->route('change-password')->with(
