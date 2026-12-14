@@ -279,38 +279,31 @@
                             <td>
                                 {{ $attendance->check_in_time ? \Illuminate\Support\Carbon::parse($attendance->check_in_time)->format('h:i:s A') : '-' }}
                                 @if(blank($attendance->check_in_time))
-                                    <details class="mt-1">
-                                        <summary class="btn btn-sm btn-outline-primary">Fill missing</summary>
-                                        <form method="POST" action="{{ route('admin.attendance.fill-missing', $attendance) }}" class="mt-2">
-                                            @csrf
-                                            <input type="hidden" name="time_field" value="check_in_time">
-                                            <label class="visually-hidden" for="check-in-time-{{ $attendance->id }}">Check-in time</label>
-                                            <input id="check-in-time-{{ $attendance->id }}" type="time" name="time" class="form-control form-control-sm mb-2" step="1" required>
-                                            <label class="visually-hidden" for="check-in-reason-{{ $attendance->id }}">Reason for filling check-in time</label>
-                                            <textarea id="check-in-reason-{{ $attendance->id }}" name="reason" class="form-control form-control-sm mb-2" rows="2" maxlength="2000" placeholder="Required reason" required></textarea>
-                                            <button type="submit" class="btn btn-sm btn-primary">Save check-in</button>
-                                        </form>
-                                    </details>
+                                    <button
+                                        type="button"
+                                        class="btn btn-sm btn-outline-primary mt-1"
+                                        data-bs-toggle="modal"
+                                        data-bs-target="#missingPunchModal"
+                                        data-action="{{ route('admin.attendance.fill-missing', $attendance) }}"
+                                        data-time-field="check_in_time">
+                                        Fill missing
+                                    </button>
                                 @endif
                             </td>
                             <td>{{ $attendance->check_out_time ? ($attendance->check_out_date?->format('M d, Y') ?? $attendance->attendance_date?->format('M d, Y') ?? '-') : '-' }}</td>
                             <td>
                                 {{ $attendance->check_out_time ? \Illuminate\Support\Carbon::parse($attendance->check_out_time)->format('h:i:s A') : '-' }}
                                 @if(blank($attendance->check_out_time))
-                                    <details class="mt-1">
-                                        <summary class="btn btn-sm btn-outline-primary">Fill missing</summary>
-                                        <form method="POST" action="{{ route('admin.attendance.fill-missing', $attendance) }}" class="mt-2">
-                                            @csrf
-                                            <input type="hidden" name="time_field" value="check_out_time">
-                                            <label class="visually-hidden" for="check-out-time-{{ $attendance->id }}">Check-out time</label>
-                                            <input id="check-out-time-{{ $attendance->id }}" type="time" name="time" class="form-control form-control-sm mb-2" step="1" required>
-                                            <label class="visually-hidden" for="check-out-date-{{ $attendance->id }}">Check-out date</label>
-                                            <input id="check-out-date-{{ $attendance->id }}" type="date" name="check_out_date" class="form-control form-control-sm mb-2" value="{{ $attendance->check_out_date?->toDateString() ?? $attendance->attendance_date?->toDateString() }}" min="{{ $attendance->attendance_date?->toDateString() }}" required>
-                                            <label class="visually-hidden" for="check-out-reason-{{ $attendance->id }}">Reason for filling check-out time</label>
-                                            <textarea id="check-out-reason-{{ $attendance->id }}" name="reason" class="form-control form-control-sm mb-2" rows="2" maxlength="2000" placeholder="Required reason" required></textarea>
-                                            <button type="submit" class="btn btn-sm btn-primary">Save check-out</button>
-                                        </form>
-                                    </details>
+                                    <button
+                                        type="button"
+                                        class="btn btn-sm btn-outline-primary mt-1"
+                                        data-bs-toggle="modal"
+                                        data-bs-target="#missingPunchModal"
+                                        data-action="{{ route('admin.attendance.fill-missing', $attendance) }}"
+                                        data-time-field="check_out_time"
+                                        data-check-out-date="{{ $attendance->check_out_date?->toDateString() ?? $attendance->attendance_date?->toDateString() }}">
+                                        Fill missing
+                                    </button>
                                 @endif
                             </td>
                             <td class="status-cell">
@@ -403,6 +396,42 @@
                 {{ $attendances->links() }}
             </div>
         @endif
+    </div>
+
+    <div class="modal fade no-print" id="missingPunchModal" tabindex="-1" aria-labelledby="missingPunchModalLabel" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h2 class="modal-title fs-5" id="missingPunchModalLabel">Fill Missing Attendance Punch</h2>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <form id="missingPunchForm" method="POST">
+                    @csrf
+                    <div class="modal-body">
+                        <input id="missingPunchTimeField" type="hidden" name="time_field">
+
+                        <div id="missingPunchCheckOutDateGroup" class="mb-3 d-none">
+                            <label for="missingPunchCheckOutDate" class="form-label">Check-out date</label>
+                            <input id="missingPunchCheckOutDate" type="date" name="check_out_date" class="form-control">
+                        </div>
+
+                        <div class="mb-3">
+                            <label id="missingPunchTimeLabel" for="missingPunchTime" class="form-label">Time</label>
+                            <input id="missingPunchTime" type="time" name="time" class="form-control" step="1" required>
+                        </div>
+
+                        <div>
+                            <label for="missingPunchReason" class="form-label">Reason (required)</label>
+                            <textarea id="missingPunchReason" name="reason" class="form-control" rows="4" maxlength="2000" placeholder="Required reason" required></textarea>
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
+                        <button type="submit" class="btn btn-primary">Save punch</button>
+                    </div>
+                </form>
+            </div>
+        </div>
     </div>
 
     @if($overtimePunches->isNotEmpty())
@@ -1345,6 +1374,41 @@
 
 @section('scripts')
 <script>
+    const missingPunchModal = document.getElementById('missingPunchModal');
+    const missingPunchForm = document.getElementById('missingPunchForm');
+    const missingPunchDateGroup = document.getElementById('missingPunchCheckOutDateGroup');
+    const missingPunchDateInput = document.getElementById('missingPunchCheckOutDate');
+
+    missingPunchModal?.addEventListener('show.bs.modal', (event) => {
+        const trigger = event.relatedTarget;
+        if (!(trigger instanceof HTMLElement) || !missingPunchForm) {
+            return;
+        }
+
+        const isCheckOut = trigger.dataset.timeField === 'check_out_time';
+        const date = trigger.dataset.checkOutDate ?? '';
+
+        missingPunchForm.action = trigger.dataset.action ?? '';
+        document.getElementById('missingPunchTimeField').value = trigger.dataset.timeField ?? '';
+        document.getElementById('missingPunchTimeLabel').textContent = isCheckOut ? 'Check-out time' : 'Check-in time';
+        missingPunchDateGroup?.classList.toggle('d-none', !isCheckOut);
+        missingPunchDateInput.required = isCheckOut;
+        missingPunchDateInput.value = isCheckOut ? date : '';
+        missingPunchDateInput.min = isCheckOut ? date : '';
+        document.getElementById('missingPunchTime').value = '';
+        document.getElementById('missingPunchReason').value = '';
+    });
+
+    missingPunchModal?.addEventListener('hidden.bs.modal', () => {
+        missingPunchForm?.reset();
+        missingPunchForm?.removeAttribute('action');
+        missingPunchDateGroup?.classList.add('d-none');
+        if (missingPunchDateInput) {
+            missingPunchDateInput.required = false;
+            missingPunchDateInput.removeAttribute('min');
+        }
+    });
+
     const attendanceFilterForm = document.querySelector('[data-auto-submit-on-change]');
     attendanceFilterForm?.querySelectorAll('input, select').forEach((field) => {
         field.addEventListener('change', () => attendanceFilterForm.requestSubmit());
@@ -1450,8 +1514,9 @@
     window.setInterval(function () {
         const activeElement = document.activeElement;
         const editingForm = activeElement instanceof HTMLElement && activeElement.closest('form');
+        const modalOpen = document.querySelector('.modal.show') !== null;
 
-        if (document.visibilityState === 'visible' && !editingForm) {
+        if (document.visibilityState === 'visible' && !editingForm && !modalOpen) {
             window.location.reload();
         }
     }, 30000);

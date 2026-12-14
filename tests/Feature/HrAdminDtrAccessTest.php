@@ -221,8 +221,9 @@ class HrAdminDtrAccessTest extends TestCase
             ->get(route('admin.attendance.hr-admin', $filters))
             ->assertOk()
             ->assertSee('Fill missing', false)
-            ->assertSee('value="check_out_time"', false)
-            ->assertSee('value="check_in_time"', false)
+            ->assertSee('data-time-field="check_out_time"', false)
+            ->assertSee('data-time-field="check_in_time"', false)
+            ->assertSee('id="missingPunchModal"', false)
             ->assertSee('name="reason"', false)
             ->assertSee('placeholder="Required reason" required', false);
 
