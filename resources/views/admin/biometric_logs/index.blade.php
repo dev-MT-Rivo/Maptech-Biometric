@@ -20,6 +20,60 @@
     </div>
 
     <div class="card mb-4">
+        <div class="card-header bg-light border-bottom py-3">
+            <h5 class="card-title mb-0"><i class="fas fa-clock-rotate-left text-primary me-2"></i>Fetch older attendance logs</h5>
+        </div>
+        <div class="card-body">
+            @if(session('success'))
+                <div class="alert alert-success alert-dismissible fade show" role="alert">
+                    <i class="fas fa-check-circle me-1"></i>{{ session('success') }}
+                    <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+                </div>
+            @endif
+            @if($errors->has('replay'))
+                <div class="alert alert-danger alert-dismissible fade show" role="alert">
+                    <i class="fas fa-circle-exclamation me-1"></i>{{ $errors->first('replay') }}
+                    <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+                </div>
+            @endif
+            @if($pushDevices->isEmpty())
+                <div class="alert alert-info mb-0">
+                    No active push-mode biometric devices are available for historical log fetching.
+                </div>
+            @else
+                <p class="text-muted small">
+                    Queue a date range for this device to resend stored check-in and check-out punches. The server sends it in consecutive 31-day chunks. The device must be online, polling this server, and still retain those logs.
+                </p>
+                <form method="POST" action="{{ route('admin.biometric-logs.replay') }}" class="row g-3 align-items-end">
+                    @csrf
+                    <div class="col-lg-4">
+                        <label for="replay_device" class="form-label">Device</label>
+                        <select id="replay_device" name="device_id" class="form-select" required>
+                            <option value="">Select a device</option>
+                            @foreach($pushDevices as $device)
+                                <option value="{{ $device->id }}" @selected((string) old('device_id') === (string) $device->id)>
+                                    {{ $device->name }}{{ $device->serial_number ? ' (' . $device->serial_number . ')' : '' }}
+                                </option>
+                            @endforeach
+                        </select>
+                    </div>
+                    <div class="col-sm-6 col-lg-2">
+                        <label for="replay_from" class="form-label">From</label>
+                        <input type="date" id="replay_from" name="replay_from" class="form-control" value="{{ old('replay_from') }}" max="{{ now()->toDateString() }}" required>
+                    </div>
+                    <div class="col-sm-6 col-lg-2">
+                        <label for="replay_to" class="form-label">To</label>
+                        <input type="date" id="replay_to" name="replay_to" class="form-control" value="{{ old('replay_to') }}" max="{{ now()->toDateString() }}" required>
+                    </div>
+                    <div class="col-lg-4">
+                        <button type="submit" class="btn btn-primary w-100"><i class="fas fa-download me-1"></i>Queue log fetch</button>
+                    </div>
+                </form>
+            @endif
+        </div>
+    </div>
+
+    <div class="card mb-4">
         <div class="card-body">
             <form method="GET" action="{{ route('admin.biometric-logs.index') }}" class="row g-3 align-items-end">
                 <div class="col-sm-6 col-lg-2">

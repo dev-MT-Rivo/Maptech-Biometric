@@ -563,6 +563,96 @@ class AttendanceController extends Controller
             ->with('success', 'Attendance record updated.');
     }
 
+    public function fillMissingTime(Request $request, Attendance $attendance)
+    {
+        $attendanceDate = $attendance->attendance_date->toDateString();
+        $data = $request->validate([
+            'time_field' => 'required|in:check_in_time,check_out_time',
+            'time' => 'required|date_format:H:i,H:i:s',
+            'check_out_date' => ['nullable', 'date', 'after_or_equal:'.$attendanceDate],
+            'reason' => 'required|string|max:2000',
+        ]);
+
+        $field = $data['time_field'];
+        $time = Carbon::parse($data['time'])->format('H:i:s');
+        $reason = trim($data['reason']);
+        $label = $field === 'check_in_time' ? 'check-in' : 'check-out';
+
+        DB::transaction(function () use ($attendance, $data, $attendanceDate, $field, $time, $reason, $label) {
+            $lockedAttendance = Attendance::query()
+                ->lockForUpdate()
+                ->findOrFail($attendance->id);
+
+            if (! blank($lockedAttendance->{$field})) {
+                throw ValidationException::withMessages([
+                    $field => 'This punch already has a time and cannot be changed here.',
+                ]);
+            }
+
+            $checkOutDate = $lockedAttendance->check_out_date?->toDateString() ?? $attendanceDate;
+            if ($field === 'check_out_time') {
+                $checkOutDate = Carbon::parse($data['check_out_date'] ?? $attendanceDate)->toDateString();
+            }
+
+            $checkInTime = $field === 'check_in_time' ? $time : $lockedAttendance->check_in_time;
+            $checkOutTime = $field === 'check_out_time' ? $time : $lockedAttendance->check_out_time;
+
+            if (
+                $checkOutTime !== null
+                && $checkInTime !== null
+                && $checkOutDate === $attendanceDate
+                && $checkOutTime <= $checkInTime
+            ) {
+                throw ValidationException::withMessages([
+                    'time' => 'Check-out must be after check-in. For overnight shifts, choose a later check-out date.',
+                ]);
+            }
+
+            $lockedAttendance->{$field} = $time;
+            if ($field === 'check_out_time') {
+                $lockedAttendance->check_out_date = $checkOutDate;
+            }
+
+            if (! in_array($lockedAttendance->status, ['Leave', 'Overtime'], true)) {
+                $lockedAttendance->status = Attendance::statusForTimes(
+                    $lockedAttendance->check_in_time,
+                    $lockedAttendance->check_out_time,
+                    $attendanceDate,
+                    $lockedAttendance->check_out_date?->toDateString()
+                );
+
+                if (Attendance::isOvertimeCheckout($lockedAttendance->check_out_time)) {
+                    $lockedAttendance->status = 'Overtime';
+                    $lockedAttendance->overtime_approval_status ??= 'Pending';
+                    $lockedAttendance->overtime_reason ??= 'Auto-detected from checkout time.';
+                }
+            }
+
+            $reasonNote = sprintf(
+                'HR attendance correction (%s %s): %s',
+                $label,
+                $time,
+                $reason
+            );
+            $lockedAttendance->notes = filled($lockedAttendance->notes)
+                ? $lockedAttendance->notes."\n".$reasonNote
+                : $reasonNote;
+            $lockedAttendance->save();
+
+            if (class_exists('\App\Models\ActivityLog')) {
+                \App\Models\ActivityLog::create([
+                    'user_id' => Auth::id(),
+                    'action' => 'fill_missing_attendance_time',
+                    'model' => 'Attendance',
+                    'model_id' => $lockedAttendance->id,
+                    'description' => "Filled missing {$label} time for attendance record {$lockedAttendance->id}. Reason: {$reason}",
+                ]);
+            }
+        });
+
+        return back()->with('success', "Missing {$label} time filled.");
+    }
+
     private function attendanceReportFilters(Request $request): array
     {
         return $request->validate([

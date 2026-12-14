@@ -19,7 +19,9 @@ class DashboardController extends Controller
         $totalUsers = User::count();
         $totalEmployees = Employee::count();
         $totalDepartments = Department::count();
-        $activeEmployees = Employee::where('employment_status', 'Active')->count();
+        $activeEmployees = Employee::where('is_active', true)
+            ->where('employment_status', 'Active')
+            ->count();
         $recentActivityLogs = ActivityLog::with('user')
             ->latest()
             ->limit(10)

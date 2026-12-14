@@ -14,6 +14,7 @@ use App\Http\Controllers\Auth\LogoutController;
 use App\Http\Controllers\Device\IclockController;
 use App\Http\Controllers\Device\ZktecoWebhookController;
 use App\Http\Middleware\EnsurePasswordChanged;
+use App\Http\Middleware\EnsureUserIsActive;
 use Illuminate\Foundation\Http\Middleware\VerifyCsrfToken;
 use Illuminate\Support\Facades\Route;
 
@@ -51,7 +52,7 @@ Route::middleware('guest')->group(function () {
 
 Route::get('/logout', fn () => redirect('/'))->name('logout.redirect');
 
-Route::middleware(['auth', EnsurePasswordChanged::class])->group(function () {
+Route::middleware(['auth', EnsureUserIsActive::class, EnsurePasswordChanged::class])->group(function () {
     Route::post('/logout', [LogoutController::class, 'logout'])->name('logout');
     Route::get('/change-password', [LoginController::class, 'showChangePasswordForm'])->name('change-password');
     Route::post('/change-password', [LoginController::class, 'changePassword'])->name('change-password.post');
@@ -63,7 +64,7 @@ Route::middleware(['auth', EnsurePasswordChanged::class])->group(function () {
 });
 
 // Admin Routes - Protected by 'auth' middleware and role checks
-Route::middleware(['auth', EnsurePasswordChanged::class])->prefix('admin')->name('admin.')->group(function () {
+Route::middleware(['auth', EnsureUserIsActive::class, EnsurePasswordChanged::class])->prefix('admin')->name('admin.')->group(function () {
     // Dashboard - accessible to all authenticated users
     Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
 
@@ -78,10 +79,21 @@ Route::middleware(['auth', EnsurePasswordChanged::class])->prefix('admin')->name
     Route::middleware('role:Super Admin,HR Admin')->group(function () {
         Route::resource('departments', DepartmentController::class);
         Route::resource('positions', PositionController::class);
+        Route::get('employees/inactive', [EmployeeController::class, 'inactive'])->name('employees.inactive');
+        Route::patch('employees/{employeeId}/deactivate', [EmployeeController::class, 'deactivate'])->name('employees.deactivate');
+        Route::patch('employees/{employeeId}/activate', [EmployeeController::class, 'activate'])->name('employees.activate');
+        Route::get('employees/deleted', fn () => redirect()->route('admin.employees.inactive'))
+            ->name('employees.deleted');
+        Route::post('employees/{employeeId}/restore', [EmployeeController::class, 'activate'])
+            ->name('employees.restore');
+        Route::get('employees/export', [EmployeeController::class, 'exportCsv'])->name('employees.export');
+        Route::post('employees/import', [EmployeeController::class, 'importCsv'])->name('employees.import');
         Route::resource('employees', EmployeeController::class);
 
         Route::get('attendance/hr-admin', [AttendanceController::class, 'hrAdmin'])->name('attendance.hr-admin');
         Route::get('attendance/receipt', [AttendanceController::class, 'receipt'])->name('attendance.receipt');
+        Route::post('attendance/{attendance}/fill-missing', [AttendanceController::class, 'fillMissingTime'])
+            ->name('attendance.fill-missing');
     });
 
     // Quick attendance entry and changes are reserved for Super Admin.
@@ -97,9 +109,10 @@ Route::middleware(['auth', EnsurePasswordChanged::class])->prefix('admin')->name
         Route::post('biometric-logs/import', [AttendanceController::class, 'importDat'])->name('attendance.import.store');
     });
 
-    // Biometric logs are read-only and available to Super Admin and HR Admin.
+    // Biometric logs and historical log fetching are available to Super Admin and HR Admin.
     Route::middleware('role:Super Admin,HR Admin')->group(function () {
         Route::get('biometric-logs', [BiometricLogController::class, 'index'])->name('biometric-logs.index');
+        Route::post('biometric-logs/replay', [BiometricLogController::class, 'replay'])->name('biometric-logs.replay');
     });
 
     // Personnel management

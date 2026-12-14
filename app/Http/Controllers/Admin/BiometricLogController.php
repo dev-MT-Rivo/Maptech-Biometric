@@ -3,7 +3,9 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\BiometricDevice;
 use App\Models\BiometricLog;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Http\Request;
 
 class BiometricLogController extends Controller
@@ -40,7 +42,48 @@ class BiometricLogController extends Controller
         }
 
         $logs = $query->paginate(50)->withQueryString();
+        $pushDevices = BiometricDevice::query()
+            ->where('sync_mode', 'push')
+            ->where('is_active', true)
+            ->orderBy('name')
+            ->get(['id', 'name', 'serial_number']);
 
-        return view('admin.biometric_logs.index', compact('logs', 'filters'));
+        return view('admin.biometric_logs.index', compact('logs', 'filters', 'pushDevices'));
+    }
+
+    public function replay(Request $request)
+    {
+        $validated = $request->validate([
+            'device_id' => ['required', 'integer', 'exists:biometric_devices,id'],
+            'replay_from' => ['required', 'date_format:Y-m-d'],
+            'replay_to' => ['required', 'date_format:Y-m-d', 'after_or_equal:replay_from'],
+        ]);
+
+        $device = BiometricDevice::query()
+            ->whereKey($validated['device_id'])
+            ->where('sync_mode', 'push')
+            ->where('is_active', true)
+            ->first();
+
+        if (! $device) {
+            return back()->withErrors([
+                'replay' => 'Select an active push-mode biometric device.',
+            ])->withInput();
+        }
+
+        $exitCode = Artisan::call('biometric:replay-attendance', [
+            'device' => $device->id,
+            'from' => $validated['replay_from'],
+            'to' => $validated['replay_to'],
+        ]);
+        $output = trim(Artisan::output());
+
+        if ($exitCode !== 0) {
+            return back()->withErrors([
+                'replay' => $output ?: 'The historical attendance request could not be queued.',
+            ])->withInput();
+        }
+
+        return back()->with('success', $output ?: 'Historical attendance request queued.');
     }
 }

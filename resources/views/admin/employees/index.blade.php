@@ -6,14 +6,68 @@
 <div class="content-wrapper employees-index-page">
     <div class="row mb-4">
         <div class="col-md-6"><h1 class="h3"><i class="fas fa-users"></i> Employees</h1></div>
-        <div class="col-md-6 text-end d-flex justify-content-end gap-2">
+        <div class="col-md-6 text-end d-flex flex-wrap justify-content-end gap-2">
             <a href="{{ route('admin.employee-devices.index') }}" class="btn btn-light">
                 <i class="fas fa-fingerprint"></i> Device users
                 @if($pendingDeviceUserCount)
                 <span class="badge bg-warning text-dark ms-1">{{ $pendingDeviceUserCount }} pending</span>
                 @endif
             </a>
+            <a href="{{ route('admin.employees.inactive') }}" class="btn btn-outline-secondary">
+                <i class="fas fa-user-slash"></i> Inactive employees
+                @if($inactiveEmployeeCount)
+                    <span class="badge bg-secondary ms-1">{{ $inactiveEmployeeCount }}</span>
+                @endif
+            </a>
+            <a href="{{ route('admin.employees.export') }}" class="btn btn-outline-success">
+                <i class="fas fa-file-csv"></i> Export CSV
+            </a>
             <a href="{{ route('admin.employees.create') }}" class="btn btn-primary"><i class="fas fa-plus"></i> Add New Employee</a>
+        </div>
+    </div>
+
+    @if(session('employee_import_result'))
+        @php($importResult = session('employee_import_result'))
+        <div class="alert {{ $importResult['skipped'] > 0 ? 'alert-warning' : 'alert-success' }}" role="status">
+            <strong>Employee import complete:</strong>
+            {{ $importResult['imported'] }} imported, {{ $importResult['skipped'] }} skipped.
+            @if($importResult['errors'])
+                <ul class="mb-0 mt-2">
+                    @foreach($importResult['errors'] as $error)
+                        <li>{{ $error }}</li>
+                    @endforeach
+                </ul>
+            @endif
+            @if($importResult['omitted_errors'] > 0)
+                <div class="small mt-2">{{ $importResult['omitted_errors'] }} additional row error(s) not shown.</div>
+            @endif
+        </div>
+    @endif
+
+    <div class="card mb-4">
+        <div class="card-body">
+            <div class="row align-items-end g-3">
+                <div class="col-lg-7">
+                    <h2 class="h6 mb-1">Import employees from CSV</h2>
+                    <p class="text-muted small mb-0">
+                        CSV columns (all required, in order):
+                        <span class="font-monospace text-break">{{ implode(', ', $employeeCsvHeaders) }}</span>.
+                        Every row must include a biometric_id; other optional profile values may be blank.
+                        Dates use YYYY-MM-DD and related names must match existing records. Existing employee IDs are skipped.
+                        New login accounts use the temporary password <strong>password</strong> and must change it at first login.
+                    </p>
+                </div>
+                <div class="col-lg-5">
+                    <form method="POST" action="{{ route('admin.employees.import') }}" enctype="multipart/form-data" class="d-flex gap-2">
+                        @csrf
+                        <label class="visually-hidden" for="employee-csv-file">Employee CSV file</label>
+                        <input id="employee-csv-file" type="file" name="file" class="form-control" accept=".csv,text/csv" required>
+                        <button type="submit" class="btn btn-outline-primary flex-shrink-0">
+                            <i class="fas fa-upload me-1"></i> Import CSV
+                        </button>
+                    </form>
+                </div>
+            </div>
         </div>
     </div>
 
@@ -51,14 +105,14 @@
                             <small class="text-muted">+{{ $employee->devices->count() - 2 }} more</small>
                             @endif
                         </td>
-                        <td class="employee-status-cell"><span class="badge {{ $employee->is_active ? 'bg-success' : 'bg-secondary' }}">{{ $employee->employment_status }}</span></td>
+                        <td class="employee-status-cell"><span class="badge bg-success">{{ $employee->employment_status }}</span></td>
                         <td class="employee-actions-cell">
                             <a href="{{ route('admin.employees.show', $employee) }}" class="btn btn-sm btn-info"><i class="fas fa-eye"></i></a>
                             <a href="{{ route('admin.employees.edit', $employee) }}" class="btn btn-sm btn-warning"><i class="fas fa-edit"></i></a>
-                            <form method="POST" action="{{ route('admin.employees.destroy', $employee) }}" class="d-inline" onsubmit="return confirm('Are you sure?')">
+                            <form method="POST" action="{{ route('admin.employees.deactivate', $employee->id) }}" class="d-inline" onsubmit="return confirm('Deactivate this employee? Their account will be disabled, and you can reactivate them later.')">
                                 @csrf
-                                @method('DELETE')
-                                <button type="submit" class="btn btn-sm btn-danger"><i class="fas fa-trash"></i></button>
+                                @method('PATCH')
+                                <button type="submit" class="btn btn-sm btn-outline-secondary" title="Deactivate employee"><i class="fas fa-user-slash"></i></button>
                             </form>
                         </td>
                     </tr>

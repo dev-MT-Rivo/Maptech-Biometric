@@ -259,6 +259,14 @@
                 </thead>
                 <tbody>
                     @forelse($attendances as $attendance)
+                        @php
+                            $timeCorrectionReasons = collect(preg_split('/(?=HR attendance correction \()/', $attendance->notes ?? ''))
+                                ->map(fn ($note) => trim($note))
+                                ->filter(fn ($note) => str_starts_with($note, 'HR attendance correction ('))
+                                ->map(fn ($note) => \Illuminate\Support\Str::after($note, '): '));
+                            $showAttendanceSource = $timeCorrectionReasons->isEmpty()
+                                || $attendance->source !== 'Attendance Reconciliation';
+                        @endphp
                         <tr
                             class="{{ $attendance->status === 'Overtime' ? 'ot-row' : '' }}"
                             id="attendance-{{ $attendance->id }}"
@@ -273,10 +281,40 @@
                             <td>{{ $attendance->attendance_date?->format('M d, Y') ?? '-' }}</td>
                             <td>
                                 {{ $attendance->check_in_time ? \Illuminate\Support\Carbon::parse($attendance->check_in_time)->format('h:i:s A') : '-' }}
+                                @if(blank($attendance->check_in_time))
+                                    <details class="mt-1">
+                                        <summary class="btn btn-sm btn-outline-primary">Fill missing</summary>
+                                        <form method="POST" action="{{ route('admin.attendance.fill-missing', $attendance) }}" class="mt-2">
+                                            @csrf
+                                            <input type="hidden" name="time_field" value="check_in_time">
+                                            <label class="visually-hidden" for="check-in-time-{{ $attendance->id }}">Check-in time</label>
+                                            <input id="check-in-time-{{ $attendance->id }}" type="time" name="time" class="form-control form-control-sm mb-2" step="1" required>
+                                            <label class="visually-hidden" for="check-in-reason-{{ $attendance->id }}">Reason for filling check-in time</label>
+                                            <textarea id="check-in-reason-{{ $attendance->id }}" name="reason" class="form-control form-control-sm mb-2" rows="2" maxlength="2000" placeholder="Required reason" required></textarea>
+                                            <button type="submit" class="btn btn-sm btn-primary">Save check-in</button>
+                                        </form>
+                                    </details>
+                                @endif
                             </td>
                             <td>{{ $attendance->check_out_time ? ($attendance->check_out_date?->format('M d, Y') ?? $attendance->attendance_date?->format('M d, Y') ?? '-') : '-' }}</td>
                             <td>
                                 {{ $attendance->check_out_time ? \Illuminate\Support\Carbon::parse($attendance->check_out_time)->format('h:i:s A') : '-' }}
+                                @if(blank($attendance->check_out_time))
+                                    <details class="mt-1">
+                                        <summary class="btn btn-sm btn-outline-primary">Fill missing</summary>
+                                        <form method="POST" action="{{ route('admin.attendance.fill-missing', $attendance) }}" class="mt-2">
+                                            @csrf
+                                            <input type="hidden" name="time_field" value="check_out_time">
+                                            <label class="visually-hidden" for="check-out-time-{{ $attendance->id }}">Check-out time</label>
+                                            <input id="check-out-time-{{ $attendance->id }}" type="time" name="time" class="form-control form-control-sm mb-2" step="1" required>
+                                            <label class="visually-hidden" for="check-out-date-{{ $attendance->id }}">Check-out date</label>
+                                            <input id="check-out-date-{{ $attendance->id }}" type="date" name="check_out_date" class="form-control form-control-sm mb-2" value="{{ $attendance->check_out_date?->toDateString() ?? $attendance->attendance_date?->toDateString() }}" min="{{ $attendance->attendance_date?->toDateString() }}" required>
+                                            <label class="visually-hidden" for="check-out-reason-{{ $attendance->id }}">Reason for filling check-out time</label>
+                                            <textarea id="check-out-reason-{{ $attendance->id }}" name="reason" class="form-control form-control-sm mb-2" rows="2" maxlength="2000" placeholder="Required reason" required></textarea>
+                                            <button type="submit" class="btn btn-sm btn-primary">Save check-out</button>
+                                        </form>
+                                    </details>
+                                @endif
                             </td>
                             <td class="status-cell">
                                 @if(in_array($attendance->status, ['Absent', 'Leave'], true))
@@ -344,7 +382,14 @@
                                     <span class="text-muted">—</span>
                                 @endif
                             </td>
-                            <td class="attendance-source" title="{{ $attendance->source ?? '-' }}">{{ $attendance->source ?? '-' }}</td>
+                            <td class="attendance-source text-break" @if($showAttendanceSource) title="{{ $attendance->source ?? '-' }}" @endif>
+                                @if($showAttendanceSource)
+                                    <div>{{ $attendance->source ?? '-' }}</div>
+                                @endif
+                                @foreach($timeCorrectionReasons as $reason)
+                                    <div class="small mt-1">Reason: ({{ $reason }})</div>
+                                @endforeach
+                            </td>
                             <td>{{ $attendance->status === 'Absent' ? ($attendance->absence_reflection ?: 'Not submitted') : '—' }}</td>
                         </tr>
                     @empty
