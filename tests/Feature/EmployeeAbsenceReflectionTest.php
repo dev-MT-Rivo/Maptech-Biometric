@@ -14,7 +14,7 @@ class EmployeeAbsenceReflectionTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_employee_can_submit_absence_reflection_and_admin_views_can_see_it(): void
+    public function test_employee_attendance_view_is_read_only_and_shows_existing_reflection(): void
     {
         Carbon::setTestNow('2026-10-16 10:00:00');
 
@@ -23,125 +23,46 @@ class EmployeeAbsenceReflectionTest extends TestCase
             $employeeUser = User::factory()->create(['role_id' => $employeeRole->id]);
             $employee = Employee::create([
                 'user_id' => $employeeUser->id,
-                'employee_id' => 'EMP-ABSENCE-REFLECTION',
+                'employee_id' => 'EMP-ABSENCE-READONLY',
                 'first_name' => 'Absent',
                 'last_name' => 'Employee',
-                'email' => 'absent-employee@example.test',
+                'email' => 'absent-readonly@example.test',
                 'joining_date' => '2026-01-01',
             ]);
-            $attendance = Attendance::create([
+            Attendance::create([
                 'employee_id' => $employee->id,
                 'attendance_date' => '2026-10-15',
                 'status' => 'Absent',
                 'source' => 'HR Admin DTR',
+                'absence_reflection' => 'Existing absence information.',
             ]);
 
-            $this->actingAs($employeeUser)
-                ->post(route('employee.attendance.absence-reflection', $attendance), [
-                    'absence_reflection' => 'I was unwell and notified my supervisor.',
-                ])
-                ->assertRedirect()
-                ->assertSessionHas('success');
-
-            $this->assertDatabaseHas('attendances', [
-                'id' => $attendance->id,
-                'absence_reflection' => 'I was unwell and notified my supervisor.',
-            ]);
-
-            $this->get(route('employee.attendance.index', [
-                'date_from' => '2026-10-15',
-                'date_to' => '2026-10-15',
-            ]))->assertOk()->assertSee('I was unwell and notified my supervisor.');
-
-            $hrRole = Role::create(['name' => 'HR Admin', 'permissions' => []]);
-            $hrUser = User::factory()->create(['role_id' => $hrRole->id]);
-            $this->actingAs($hrUser)
-                ->get(route('admin.attendance.hr-admin', [
+            $response = $this->actingAs($employeeUser)
+                ->get(route('employee.attendance.index', [
                     'date_from' => '2026-10-15',
                     'date_to' => '2026-10-15',
-                ]))
-                ->assertOk()
-                ->assertSee('I was unwell and notified my supervisor.');
+                ]));
 
-            $this->get(route('admin.attendance.receipt', [
-                'scope' => 'all',
-                'date_from' => '2026-10-15',
-                'date_to' => '2026-10-15',
-            ]))->assertOk()->assertSee('I was unwell and notified my supervisor.');
-
-            $adminRole = Role::create(['name' => 'Super Admin', 'permissions' => []]);
-            $adminUser = User::factory()->create(['role_id' => $adminRole->id]);
-            $this->actingAs($adminUser)
-                ->get(route('admin.attendance.index', ['date' => '2026-10-15']))
-                ->assertOk()
-                ->assertSee('I was unwell and notified my supervisor.');
+            $response->assertOk()
+                ->assertSee('Existing absence information.')
+                ->assertDontSee('Submit Reflection')
+                ->assertDontSee('Update Reflection')
+                ->assertDontSee('absence-reflection');
         } finally {
             Carbon::setTestNow();
         }
     }
 
-    public function test_employee_can_only_submit_reflections_for_their_own_absent_records(): void
-    {
-        $employeeRole = Role::create(['name' => 'Employee', 'permissions' => []]);
-        $employeeUser = User::factory()->create(['role_id' => $employeeRole->id]);
-        $otherUser = User::factory()->create(['role_id' => $employeeRole->id]);
-        $employee = Employee::create([
-            'user_id' => $employeeUser->id,
-            'employee_id' => 'EMP-REFLECTION-OWNER',
-            'first_name' => 'Reflection',
-            'last_name' => 'Owner',
-            'email' => 'reflection-owner@example.test',
-            'joining_date' => '2026-01-01',
-        ]);
-        $otherEmployee = Employee::create([
-            'user_id' => $otherUser->id,
-            'employee_id' => 'EMP-REFLECTION-OTHER',
-            'first_name' => 'Other',
-            'last_name' => 'Employee',
-            'email' => 'other-reflection@example.test',
-            'joining_date' => '2026-01-01',
-        ]);
-        $otherAbsentAttendance = Attendance::create([
-            'employee_id' => $otherEmployee->id,
-            'attendance_date' => '2026-10-15',
-            'status' => 'Absent',
-        ]);
-        $presentAttendance = Attendance::create([
-            'employee_id' => $employee->id,
-            'attendance_date' => '2026-10-15',
-            'status' => 'Present',
-        ]);
-
-        $this->actingAs($employeeUser)
-            ->post(route('employee.attendance.absence-reflection', $otherAbsentAttendance), [
-                'absence_reflection' => 'This must not be saved.',
-            ])
-            ->assertNotFound();
-
-        $this->post(route('employee.attendance.absence-reflection', $presentAttendance), [
-            'absence_reflection' => 'This day was not absent.',
-        ])->assertForbidden();
-
-        $this->assertDatabaseMissing('attendances', [
-            'id' => $otherAbsentAttendance->id,
-            'absence_reflection' => 'This must not be saved.',
-        ]);
-        $this->assertDatabaseMissing('attendances', [
-            'id' => $presentAttendance->id,
-            'absence_reflection' => 'This day was not absent.',
-        ]);
-    }
-
-    public function test_absence_reflection_is_required_and_limited_to_two_thousand_characters(): void
+    public function test_employee_cannot_use_an_absence_reflection_submission_endpoint(): void
     {
         $employeeRole = Role::create(['name' => 'Employee', 'permissions' => []]);
         $employeeUser = User::factory()->create(['role_id' => $employeeRole->id]);
         $employee = Employee::create([
             'user_id' => $employeeUser->id,
-            'employee_id' => 'EMP-REFLECTION-VALIDATION',
-            'first_name' => 'Validation',
-            'last_name' => 'Employee',
-            'email' => 'reflection-validation@example.test',
+            'employee_id' => 'EMP-ABSENCE-NOSUBMIT',
+            'first_name' => 'No',
+            'last_name' => 'Submit',
+            'email' => 'no-submit@example.test',
             'joining_date' => '2026-01-01',
         ]);
         $attendance = Attendance::create([
@@ -151,15 +72,14 @@ class EmployeeAbsenceReflectionTest extends TestCase
         ]);
 
         $this->actingAs($employeeUser)
-            ->from(route('employee.attendance.index'))
-            ->post(route('employee.attendance.absence-reflection', $attendance), [
-                'absence_reflection' => '',
+            ->post('/employee/attendance/'.$attendance->id.'/absence-reflection', [
+                'absence_reflection' => 'This must not be saved.',
             ])
-            ->assertRedirect(route('employee.attendance.index'))
-            ->assertSessionHasErrors('absence_reflection');
+            ->assertNotFound();
 
-        $this->post(route('employee.attendance.absence-reflection', $attendance), [
-            'absence_reflection' => str_repeat('a', 2001),
-        ])->assertSessionHasErrors('absence_reflection');
+        $this->assertDatabaseMissing('attendances', [
+            'id' => $attendance->id,
+            'absence_reflection' => 'This must not be saved.',
+        ]);
     }
 }

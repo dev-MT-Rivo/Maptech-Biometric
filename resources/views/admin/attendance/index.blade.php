@@ -124,7 +124,10 @@
 
         <div class="col-lg-7">
             <div class="card">
-                <div class="text-muted small px-3 pt-3">Scroll horizontally to view all attendance columns.</div>
+                <div class="d-flex flex-wrap justify-content-between gap-2 text-muted small px-3 pt-3">
+                    <span>Scroll horizontally to view all attendance columns.</span>
+                    <span><strong>RFME</strong> = Reason For Manual Encoding</span>
+                </div>
                 <div class="table-responsive">
                     <table class="table table-hover mb-0 align-middle attendance-index-table">
                         <thead class="table-light">
@@ -142,6 +145,9 @@
                         </thead>
                         <tbody>
                             @forelse($attendances as $attendance)
+                                @php
+                                    $timeCorrectionReasons = $attendance->timeCorrectionReasons();
+                                @endphp
                                 <tr>
                                     <td>
                                         <strong>{{ $attendance->employee?->full_name ?? 'Unknown' }}</strong><br>
@@ -161,7 +167,17 @@
                                             {{ $attendance->status }}
                                         </span>
                                     </td>
-                                    <td>{{ $attendance->status === 'Absent' ? ($attendance->absence_reflection ?: 'Not submitted') : '—' }}</td>
+                                    <td>
+                                        @if($attendance->status === 'Absent')
+                                            <div>{{ $attendance->absence_reflection ?: 'Not submitted' }}</div>
+                                        @endif
+                                        @foreach($timeCorrectionReasons as $reason)
+                                            <div class="small mt-1"><strong>RFME:</strong> {{ $reason }}</div>
+                                        @endforeach
+                                        @if($attendance->status !== 'Absent' && $timeCorrectionReasons === [])
+                                            <span class="text-muted">—</span>
+                                        @endif
+                                    </td>
                                     <td class="attendance-index-actions">
                                         <a href="{{ route('admin.attendance.edit', $attendance) }}" class="btn btn-sm btn-outline-primary">
                                             <i class="fas fa-edit" aria-hidden="true"></i>

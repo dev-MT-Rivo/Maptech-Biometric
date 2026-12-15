@@ -238,8 +238,9 @@
     </section>
 
     <div class="card">
-        <div class="text-muted small p-3 border-bottom">
-            Showing {{ $attendances->firstItem() ?? 0 }}-{{ $attendances->lastItem() ?? 0 }} of {{ $attendances->total() }} records
+        <div class="d-flex flex-wrap justify-content-between gap-2 text-muted small p-3 border-bottom">
+            <span>Showing {{ $attendances->firstItem() ?? 0 }}-{{ $attendances->lastItem() ?? 0 }} of {{ $attendances->total() }} records</span>
+            <span><strong>RFME</strong> = Reason For Manual Encoding</span>
         </div>
         <div class="table-responsive attendance-table-scroll">
             <table class="table table-hover mb-0 align-middle hr-attendance-table">
@@ -253,7 +254,10 @@
                         <th>Check Out</th>
                         <th>Status</th>
                         <th class="ot-review-col">OT Review</th>
-                        <th class="attendance-source">Source</th>
+                        <th class="attendance-source">
+                            <span class="attendance-source-screen">Source</span>
+                            <span class="attendance-rfme-print">RFME</span>
+                        </th>
                         <th>Absence Reflection</th>
                     </tr>
                 </thead>
@@ -373,14 +377,32 @@
                                 @endif
                             </td>
                             <td class="attendance-source text-break" @if($showAttendanceSource) title="{{ $attendance->source ?? '-' }}" @endif>
-                                @if($showAttendanceSource)
-                                    <div>{{ $attendance->source ?? '-' }}</div>
+                                <div class="attendance-source-screen">
+                                    @if($showAttendanceSource)
+                                        {{ $attendance->source ?? '-' }}
+                                    @else
+                                        —
+                                    @endif
+                                </div>
+                                <div class="attendance-rfme-print">
+                                    @foreach($timeCorrectionReasons as $reason)
+                                        <div class="small">{{ $reason }}</div>
+                                    @endforeach
+                                    @if($timeCorrectionReasons === [])
+                                        <span>—</span>
+                                    @endif
+                                </div>
+                            </td>
+                            <td>
+                                @if($attendance->status === 'Absent')
+                                    <div>{{ $attendance->absence_reflection ?: 'Not submitted' }}</div>
+                                @elseif($timeCorrectionReasons === [])
+                                    <span class="text-muted">—</span>
                                 @endif
                                 @foreach($timeCorrectionReasons as $reason)
-                                    <div class="small mt-1">Reason: ({{ $reason }})</div>
+                                    <div class="small mt-1"><strong>RFME:</strong> {{ $reason }}</div>
                                 @endforeach
                             </td>
-                            <td>{{ $attendance->status === 'Absent' ? ($attendance->absence_reflection ?: 'Not submitted') : '—' }}</td>
                         </tr>
                     @empty
                         <tr>
@@ -421,8 +443,8 @@
                         </div>
 
                         <div>
-                            <label for="missingPunchReason" class="form-label">Reason (required)</label>
-                            <textarea id="missingPunchReason" name="reason" class="form-control" rows="4" maxlength="2000" placeholder="Required reason" required></textarea>
+                            <label for="missingPunchReason" class="form-label">RFME - Reason For Manual Encoding (required)</label>
+                            <textarea id="missingPunchReason" name="reason" class="form-control" rows="4" maxlength="2000" placeholder="Required RFME" required></textarea>
                         </div>
                     </div>
                     <div class="modal-footer">
@@ -762,6 +784,10 @@
         white-space: nowrap;
     }
 
+    .attendance-rfme-print {
+        display: none;
+    }
+
     .hr-attendance-table tbody tr {
         height: 69px;
     }
@@ -932,6 +958,16 @@
         max-width: 220px;
         margin-inline: auto;
         margin-top: .35rem;
+    }
+
+    @media print {
+        .attendance-source-screen {
+            display: none !important;
+        }
+
+        .attendance-rfme-print {
+            display: block !important;
+        }
     }
 
     @media (max-width: 768px) {

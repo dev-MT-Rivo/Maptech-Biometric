@@ -7,7 +7,6 @@ use App\Models\Attendance;
 use App\Models\Employee;
 use App\Services\AttendanceAbsenceReconciler;
 use Carbon\Carbon;
-use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 
@@ -55,21 +54,4 @@ class EmployeeAttendanceController extends Controller
         ));
     }
 
-    public function submitAbsenceReflection(Request $request, Attendance $attendance): RedirectResponse
-    {
-        $employee = Auth::user()?->employee;
-        abort_unless($employee, 403, 'Employee profile not found.');
-        abort_unless($attendance->employee_id === $employee->id, 404);
-        abort_unless($attendance->status === 'Absent', 403, 'Reflections can only be submitted for absent days.');
-
-        $data = $request->validate([
-            'absence_reflection' => 'required|string|max:2000',
-        ]);
-
-        $attendance->forceFill([
-            'absence_reflection' => $data['absence_reflection'],
-        ])->save();
-
-        return back()->with('success', 'Your absence reflection has been saved.');
-    }
 }

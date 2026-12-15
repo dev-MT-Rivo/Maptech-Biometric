@@ -83,6 +83,7 @@
         <span class="badge bg-primary">Read Only</span>
     </div>
     <div class="card-body p-0">
+        <div class="px-3 pt-3 text-muted small"><strong>RFME</strong> = Reason For Manual Encoding</div>
         <div class="table-responsive print-table">
             <table class="table table-striped mb-0">
                 <thead>
@@ -92,12 +93,15 @@
                         <th>Check-out Date</th>
                         <th>Check Out</th>
                         <th>Status</th>
-                        <th>Source</th>
+                        <th>RFME</th>
                         <th>Absence Reflection</th>
                     </tr>
                 </thead>
                 <tbody>
                     @forelse($attendances as $attendance)
+                        @php
+                            $timeCorrectionReasons = $attendance->timeCorrectionReasons();
+                        @endphp
                         <tr>
                             <td>{{ \Illuminate\Support\Carbon::parse($attendance->attendance_date)->format('M d, Y') }}</td>
                             <td>{{ $attendance->check_in_time ? \Illuminate\Support\Carbon::parse($attendance->check_in_time)->format('h:i:s A') : '-' }}</td>
@@ -117,25 +121,17 @@
                                 @endphp
                                 <span class="badge {{ $statusClass }}">{{ $attendance->status }}</span>
                             </td>
-                            <td>{{ $attendance->source ?? 'Manual' }}</td>
+                            <td>
+                                @foreach($timeCorrectionReasons as $reason)
+                                    <div class="small">{{ $reason }}</div>
+                                @endforeach
+                                @if($timeCorrectionReasons === [])
+                                    <span>—</span>
+                                @endif
+                            </td>
                             <td>
                                 @if($attendance->status === 'Absent')
-                                    <form method="POST" action="{{ route('employee.attendance.absence-reflection', $attendance) }}" class="absence-reflection-form">
-                                        @csrf
-                                        <label class="visually-hidden" for="absence-reflection-{{ $attendance->id }}">Your reflection for {{ \Illuminate\Support\Carbon::parse($attendance->attendance_date)->format('M d, Y') }}</label>
-                                        <textarea
-                                            id="absence-reflection-{{ $attendance->id }}"
-                                            name="absence_reflection"
-                                            class="form-control form-control-sm mb-2"
-                                            rows="2"
-                                            maxlength="2000"
-                                            required
-                                            placeholder="Explain your absence">{{ old('absence_reflection', $attendance->absence_reflection) }}</textarea>
-                                        <button type="submit" class="btn btn-sm btn-primary">
-                                            {{ filled($attendance->absence_reflection) ? 'Update Reflection' : 'Submit Reflection' }}
-                                        </button>
-                                    </form>
-                                    <div class="absence-reflection-print">{{ $attendance->absence_reflection ?: '—' }}</div>
+                                    {{ $attendance->absence_reflection ?: '—' }}
                                 @else
                                     {{ $attendance->absence_reflection ?: '—' }}
                                 @endif
@@ -153,10 +149,6 @@
 </div>
 
 <style>
-    .absence-reflection-print {
-        display: none;
-    }
-
     @media print {
         @page {
             size: landscape;
@@ -265,16 +257,6 @@
         .print-table td:nth-child(6) { width: 15%; }
         .print-table th:nth-child(7),
         .print-table td:nth-child(7) { width: 30%; }
-
-        .absence-reflection-form {
-            display: none !important;
-        }
-
-        .absence-reflection-print {
-            display: block !important;
-            white-space: pre-wrap;
-            overflow-wrap: anywhere;
-        }
 
         .badge {
             color: #111827 !important;

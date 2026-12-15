@@ -336,8 +336,8 @@
                     <div class="value">{{ $attendances->count() }}</div>
                 </div>
                 <div class="cell">
-                    <div class="label">Source</div>
-                    <div class="value">Biometric / Manual</div>
+                    <div class="label">RFME</div>
+                    <div class="value">Reason For Manual Encoding</div>
                 </div>
                 <div class="cell">
                     <div class="label">Generated At</div>
@@ -412,7 +412,7 @@
                         <th>Check-out Date</th>
                         <th>Check Out</th>
                         <th>Status</th>
-                        <th>Source</th>
+                        <th>RFME</th>
                         <th>Absence Reflection</th>
                     </tr>
                 </thead>
@@ -434,14 +434,16 @@
                             <td>{{ $attendance->check_out_time ? \Illuminate\Support\Carbon::parse($attendance->check_out_time)->format('h:i:s A') : '-' }}</td>
                             <td>{{ $attendance->status }}</td>
                             <td>
-                                @if($showAttendanceSource)
-                                    <div>{{ $attendance->source ?? '-' }}</div>
-                                @endif
                                 @foreach($timeCorrectionReasons as $reason)
-                                    <div class="small mt-1">Reason: ({{ $reason }})</div>
+                                    <div class="small">{{ $reason }}</div>
                                 @endforeach
+                                @if($timeCorrectionReasons === [])
+                                    <span>—</span>
+                                @endif
                             </td>
-                            <td>{{ $attendance->status === 'Absent' ? ($attendance->absence_reflection ?: 'Not submitted') : '—' }}</td>
+                            <td>
+                                {{ $attendance->status === 'Absent' ? ($attendance->absence_reflection ?: 'Not submitted') : '—' }}
+                            </td>
                         </tr>
                     @empty
                         <tr>
@@ -457,6 +459,7 @@
                 </tbody>
             </table>
         </div>
+        <div class="small text-muted mt-2"><strong>RFME</strong> = Reason For Manual Encoding</div>
 
         @if($overtimePunches->isNotEmpty())
             <div class="section-header mt-4">Overtime Punches</div>
