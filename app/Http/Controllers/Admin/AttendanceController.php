@@ -398,6 +398,7 @@ class AttendanceController extends Controller
             'source' => 'nullable|string|max:255',
             'notes' => 'nullable|string',
             'overtime_reason' => 'nullable|string|required_if:status,Overtime',
+            'absence_reflection' => 'nullable|string|max:2000',
         ]);
 
         foreach (['check_in_time', 'check_out_time'] as $timeField) {
@@ -498,6 +499,7 @@ class AttendanceController extends Controller
             'status' => 'required|in:Present,Late,Absent,Half Day,Leave,Overtime,Undertime',
             'notes' => 'nullable|string',
             'overtime_reason' => 'nullable|string|required_if:status,Overtime',
+            'absence_reflection' => 'nullable|string|max:2000',
         ]);
 
         foreach (['check_in_time', 'check_out_time'] as $timeField) {
@@ -553,6 +555,9 @@ class AttendanceController extends Controller
             'status' => $status,
             'source' => 'Manual',
             'notes' => $data['notes'] ?? null,
+            'absence_reflection' => $status === 'Absent'
+                ? (array_key_exists('absence_reflection', $data) ? ($data['absence_reflection'] ? trim($data['absence_reflection']) : null) : $attendance->absence_reflection)
+                : null,
             'overtime_reason' => $overtimeReason,
             'overtime_approval_status' => $overtime ? 'Pending' : null,
             'overtime_approval_reason' => null,

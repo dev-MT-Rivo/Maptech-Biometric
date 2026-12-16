@@ -43,10 +43,26 @@ class Attendance extends Model
 
     public function timeCorrectionReasons(): array
     {
+        return array_column($this->timeCorrectionEntries(), 'reason');
+    }
+
+    public function timeCorrectionEntries(): array
+    {
         return collect(preg_split('/(?=HR attendance correction \()/', $this->notes ?? ''))
             ->map(fn ($note) => trim($note))
             ->filter(fn ($note) => str_starts_with($note, 'HR attendance correction ('))
-            ->map(fn ($note) => \Illuminate\Support\Str::after($note, '): '))
+            ->map(function ($note) {
+                if (! preg_match('/^HR attendance correction \((check-in|check-out) ([^)]+)\): (.*)$/s', $note, $matches)) {
+                    return null;
+                }
+
+                return [
+                    'field' => $matches[1],
+                    'time' => $matches[2],
+                    'reason' => trim($matches[3]),
+                ];
+            })
+            ->filter()
             ->values()
             ->all();
     }

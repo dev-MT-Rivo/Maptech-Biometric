@@ -191,7 +191,7 @@
 
         @media print {
             @page {
-                size: A4 landscape;
+                size: A4 portrait;
                 margin: 10mm;
             }
 
@@ -386,17 +386,15 @@
                         <col style="width: 12%">
                         <col style="width: 10%">
                         <col style="width: 9%">
-                        <col style="width: 10%">
-                        <col style="width: 9%">
                         <col style="width: 8%">
                         <col style="width: 12%">
                         <col style="width: 14%">
+                        <col style="width: 19%">
                     @else
                         <col style="width: 13%">
                         <col style="width: 12%">
                         <col style="width: 13%">
                         <col style="width: 12%">
-                        <col style="width: 9%">
                         <col style="width: 15%">
                         <col style="width: 26%">
                     @endif
@@ -407,9 +405,8 @@
                             <th>Employee</th>
                             <th>Employee ID</th>
                         @endif
-                        <th>Check-in Date</th>
+                        <th>Date</th>
                         <th>Check In</th>
-                        <th>Check-out Date</th>
                         <th>Check Out</th>
                         <th>Status</th>
                         <th>RFME</th>
@@ -419,9 +416,7 @@
                 <tbody>
                     @forelse($attendances as $attendance)
                         @php
-                            $timeCorrectionReasons = $attendance->timeCorrectionReasons();
-                            $showAttendanceSource = $timeCorrectionReasons === []
-                                || $attendance->source !== 'Attendance Reconciliation';
+                            $timeCorrectionEntries = $attendance->timeCorrectionEntries();
                         @endphp
                         <tr>
                             @if(($scope ?? 'single') === 'all')
@@ -430,14 +425,13 @@
                             @endif
                             <td>{{ $attendance->attendance_date?->format('M d, Y') ?? $date }}</td>
                             <td>{{ $attendance->check_in_time ? \Illuminate\Support\Carbon::parse($attendance->check_in_time)->format('h:i:s A') : '-' }}</td>
-                            <td>{{ $attendance->check_out_time ? ($attendance->check_out_date?->format('M d, Y') ?? $attendance->attendance_date?->format('M d, Y') ?? '-') : '-' }}</td>
                             <td>{{ $attendance->check_out_time ? \Illuminate\Support\Carbon::parse($attendance->check_out_time)->format('h:i:s A') : '-' }}</td>
                             <td>{{ $attendance->status }}</td>
                             <td>
-                                @foreach($timeCorrectionReasons as $reason)
-                                    <div class="small">{{ $reason }}</div>
+                                @foreach($timeCorrectionEntries as $entry)
+                                    <div class="small"><strong>{{ ucfirst($entry['field']) }}:</strong> {{ $entry['reason'] }}</div>
                                 @endforeach
-                                @if($timeCorrectionReasons === [])
+                                @if($timeCorrectionEntries === [])
                                     <span>—</span>
                                 @endif
                             </td>
@@ -447,7 +441,7 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="{{ (($scope ?? 'single') === 'all') ? 9 : 7 }}" class="text-center text-muted py-4">
+                            <td colspan="{{ (($scope ?? 'single') === 'all') ? 8 : 6 }}" class="text-center text-muted py-4">
                                 @if(($scope ?? 'single') === 'all')
                                     No attendance found for all employees in the selected date range.
                                 @else

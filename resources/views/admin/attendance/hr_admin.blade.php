@@ -248,7 +248,10 @@
                     <tr>
                         <th>Employee</th>
                         <th>Department</th>
-                        <th>Check-in Date</th>
+                        <th>
+                            <span class="attendance-date-screen">Check-in Date</span>
+                            <span class="attendance-date-print">Date</span>
+                        </th>
                         <th>Check In</th>
                         <th>Check-out Date</th>
                         <th>Check Out</th>
@@ -264,8 +267,8 @@
                 <tbody>
                     @forelse($attendances as $attendance)
                         @php
-                            $timeCorrectionReasons = $attendance->timeCorrectionReasons();
-                            $showAttendanceSource = $timeCorrectionReasons === []
+                            $timeCorrectionEntries = $attendance->timeCorrectionEntries();
+                            $showAttendanceSource = $timeCorrectionEntries === []
                                 || $attendance->source !== 'Attendance Reconciliation';
                         @endphp
                         <tr
@@ -385,10 +388,10 @@
                                     @endif
                                 </div>
                                 <div class="attendance-rfme-print">
-                                    @foreach($timeCorrectionReasons as $reason)
-                                        <div class="small">{{ $reason }}</div>
+                                    @foreach($timeCorrectionEntries as $entry)
+                                        <div class="small"><strong>{{ ucfirst($entry['field']) }}:</strong> {{ $entry['reason'] }}</div>
                                     @endforeach
-                                    @if($timeCorrectionReasons === [])
+                                    @if($timeCorrectionEntries === [])
                                         <span>—</span>
                                     @endif
                                 </div>
@@ -396,11 +399,11 @@
                             <td>
                                 @if($attendance->status === 'Absent')
                                     <div>{{ $attendance->absence_reflection ?: 'Not submitted' }}</div>
-                                @elseif($timeCorrectionReasons === [])
+                                @elseif($timeCorrectionEntries === [])
                                     <span class="text-muted">—</span>
                                 @endif
-                                @foreach($timeCorrectionReasons as $reason)
-                                    <div class="small mt-1"><strong>RFME:</strong> {{ $reason }}</div>
+                                @foreach($timeCorrectionEntries as $entry)
+                                    <div class="small mt-1"><strong>{{ ucfirst($entry['field']) }}:</strong> {{ $entry['reason'] }}</div>
                                 @endforeach
                             </td>
                         </tr>
@@ -788,6 +791,10 @@
         display: none;
     }
 
+    .attendance-date-print {
+        display: none;
+    }
+
     .hr-attendance-table tbody tr {
         height: 69px;
     }
@@ -961,6 +968,21 @@
     }
 
     @media print {
+        @page {
+            size: A4 portrait;
+            margin: 12mm;
+        }
+
+        .attendance-date-screen,
+        .hr-attendance-table th:nth-child(5),
+        .hr-attendance-table td:nth-child(5) {
+            display: none !important;
+        }
+
+        .attendance-date-print {
+            display: inline !important;
+        }
+
         .attendance-source-screen {
             display: none !important;
         }

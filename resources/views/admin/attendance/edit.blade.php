@@ -68,6 +68,12 @@
                     @error('overtime_reason')<div class="invalid-feedback">{{ $message }}</div>@enderror
                 </div>
                 <div class="col-12">
+                    <label class="form-label" for="absence_reflection">Absence Reflection</label>
+                    <textarea id="absence_reflection" name="absence_reflection" class="form-control @error('absence_reflection') is-invalid @enderror" rows="3" maxlength="2000" placeholder="Clear this field to remove the absence reflection">{{ old('absence_reflection', $attendance->absence_reflection) }}</textarea>
+                    <small class="text-muted">Leave blank to remove the submitted absence reflection.</small>
+                    @error('absence_reflection')<div class="invalid-feedback">{{ $message }}</div>@enderror
+                </div>
+                <div class="col-12">
                     <label class="form-label" for="notes">Notes</label>
                     <textarea id="notes" name="notes" class="form-control @error('notes') is-invalid @enderror" rows="3">{{ old('notes', $attendance->notes) }}</textarea>
                     @error('notes')<div class="invalid-feedback">{{ $message }}</div>@enderror

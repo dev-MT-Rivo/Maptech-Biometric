@@ -141,6 +141,43 @@ class AttendanceStoreTest extends TestCase
         ]);
     }
 
+    public function test_super_admin_can_remove_absence_reflection(): void
+    {
+        $role = Role::create([
+            'name' => 'Super Admin',
+            'permissions' => [],
+        ]);
+        $user = User::factory()->create(['role_id' => $role->id]);
+        $employee = Employee::create([
+            'user_id' => User::factory()->create()->id,
+            'employee_id' => 'EMP-CLEAR-ABSENCE-REFLECTION',
+            'first_name' => 'Clear',
+            'last_name' => 'Reflection',
+            'email' => 'clear-reflection@example.test',
+            'joining_date' => '2026-01-01',
+        ]);
+        $attendance = Attendance::create([
+            'employee_id' => $employee->id,
+            'attendance_date' => '2026-10-09',
+            'status' => 'Absent',
+            'source' => 'Manual',
+            'absence_reflection' => 'Existing reflection.',
+        ]);
+
+        $this->actingAs($user)
+            ->put(route('admin.attendance.update', $attendance), [
+                'status' => 'Absent',
+                'absence_reflection' => '',
+            ])
+            ->assertRedirect(route('admin.attendance.index', ['date' => '2026-10-09']))
+            ->assertSessionHas('success', 'Attendance record updated.');
+
+        $this->assertDatabaseHas('attendances', [
+            'id' => $attendance->id,
+            'absence_reflection' => null,
+        ]);
+    }
+
     public function test_manual_attendance_edit_rejects_checkout_before_checkin(): void
     {
         $role = Role::create([

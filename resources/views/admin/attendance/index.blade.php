@@ -146,7 +146,7 @@
                         <tbody>
                             @forelse($attendances as $attendance)
                                 @php
-                                    $timeCorrectionReasons = $attendance->timeCorrectionReasons();
+                                    $timeCorrectionEntries = $attendance->timeCorrectionEntries();
                                 @endphp
                                 <tr>
                                     <td>
@@ -171,10 +171,10 @@
                                         @if($attendance->status === 'Absent')
                                             <div>{{ $attendance->absence_reflection ?: 'Not submitted' }}</div>
                                         @endif
-                                        @foreach($timeCorrectionReasons as $reason)
-                                            <div class="small mt-1"><strong>RFME:</strong> {{ $reason }}</div>
+                                        @foreach($timeCorrectionEntries as $entry)
+                                            <div class="small mt-1"><strong>{{ ucfirst($entry['field']) }}:</strong> {{ $entry['reason'] }}</div>
                                         @endforeach
-                                        @if($attendance->status !== 'Absent' && $timeCorrectionReasons === [])
+                                        @if($attendance->status !== 'Absent' && $timeCorrectionEntries === [])
                                             <span class="text-muted">—</span>
                                         @endif
                                     </td>

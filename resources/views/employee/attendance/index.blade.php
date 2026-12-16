@@ -100,7 +100,7 @@
                 <tbody>
                     @forelse($attendances as $attendance)
                         @php
-                            $timeCorrectionReasons = $attendance->timeCorrectionReasons();
+                            $timeCorrectionEntries = $attendance->timeCorrectionEntries();
                         @endphp
                         <tr>
                             <td>{{ \Illuminate\Support\Carbon::parse($attendance->attendance_date)->format('M d, Y') }}</td>
@@ -122,10 +122,10 @@
                                 <span class="badge {{ $statusClass }}">{{ $attendance->status }}</span>
                             </td>
                             <td>
-                                @foreach($timeCorrectionReasons as $reason)
-                                    <div class="small">{{ $reason }}</div>
+                                @foreach($timeCorrectionEntries as $entry)
+                                    <div class="small"><strong>{{ ucfirst($entry['field']) }}:</strong> {{ $entry['reason'] }}</div>
                                 @endforeach
-                                @if($timeCorrectionReasons === [])
+                                @if($timeCorrectionEntries === [])
                                     <span>—</span>
                                 @endif
                             </td>
@@ -151,7 +151,7 @@
 <style>
     @media print {
         @page {
-            size: landscape;
+            size: A4 portrait;
             margin: 12mm;
         }
 
@@ -248,7 +248,7 @@
         .print-table th:nth-child(2),
         .print-table td:nth-child(2) { width: 11%; }
         .print-table th:nth-child(3),
-        .print-table td:nth-child(3) { width: 13%; }
+        .print-table td:nth-child(3) { display: none !important; }
         .print-table th:nth-child(4),
         .print-table td:nth-child(4) { width: 11%; }
         .print-table th:nth-child(5),
@@ -256,7 +256,7 @@
         .print-table th:nth-child(6),
         .print-table td:nth-child(6) { width: 15%; }
         .print-table th:nth-child(7),
-        .print-table td:nth-child(7) { width: 30%; }
+        .print-table td:nth-child(7) { width: 43%; }
 
         .badge {
             color: #111827 !important;
