@@ -301,10 +301,13 @@ class AttendanceStoreTest extends TestCase
         ]);
 
         foreach ([
-            ['2026-10-12', '08:15:00', '16:00:00', null, 'Present'],
-            ['2026-10-13', '08:15:01', '16:00:00', null, 'Late'],
-            ['2026-10-14', '08:15:01', '15:59:59', null, 'Undertime'],
-            ['2026-10-15', '08:15:01', '08:00:00', '2026-10-16', 'Late'],
+            ['2026-10-12', '08:00:59', '17:00:00', null, 'Present'],
+            ['2026-10-13', '08:01:00', '17:00:00', null, 'Late'],
+            ['2026-10-14', '08:15:59', '17:00:00', null, 'Late'],
+            ['2026-10-15', '08:16:00', '17:00:00', null, 'Undertime'],
+            ['2026-10-16', '08:00:00', '16:59:59', null, 'Undertime'],
+            ['2026-10-17', '08:15:00', '16:59:59', null, 'Undertime'],
+            ['2026-10-18', '08:10:00', '08:00:00', '2026-10-19', 'Late'],
         ] as [$date, $checkIn, $checkOut, $checkOutDate, $expectedStatus]) {
             $this->actingAs($user)->post(route('admin.attendance.store'), [
                 'employee_id' => $employee->id,
@@ -321,6 +324,62 @@ class AttendanceStoreTest extends TestCase
                 'status' => $expectedStatus,
             ]);
         }
+    }
+
+    public function test_migration_reclassifies_existing_attendance_using_updated_cutoffs(): void
+    {
+        $employee = Employee::create([
+            'user_id' => User::factory()->create()->id,
+            'employee_id' => 'EMP-STATUS-BACKFILL',
+            'first_name' => 'Status',
+            'last_name' => 'Backfill',
+            'email' => 'status-backfill@example.test',
+            'joining_date' => '2026-01-01',
+        ]);
+        $lateCheckIn = Attendance::create([
+            'employee_id' => $employee->id,
+            'attendance_date' => '2026-10-19',
+            'check_in_time' => '10:48:58',
+            'check_out_time' => '17:09:48',
+            'status' => 'Late',
+        ]);
+        $earlyCheckout = Attendance::create([
+            'employee_id' => $employee->id,
+            'attendance_date' => '2026-10-20',
+            'check_in_time' => '08:00:00',
+            'check_out_time' => '16:59:59',
+            'status' => 'Present',
+        ]);
+        $gracePeriodCheckIn = Attendance::create([
+            'employee_id' => $employee->id,
+            'attendance_date' => '2026-10-21',
+            'check_in_time' => '08:15:59',
+            'check_out_time' => '17:00:00',
+            'status' => 'Late',
+        ]);
+        $manualHalfDay = Attendance::create([
+            'employee_id' => $employee->id,
+            'attendance_date' => '2026-10-22',
+            'check_in_time' => '08:00:00',
+            'check_out_time' => '17:00:00',
+            'status' => 'Half Day',
+        ]);
+        $previouslyAutomaticHalfDay = Attendance::create([
+            'employee_id' => $employee->id,
+            'attendance_date' => '2026-10-23',
+            'check_in_time' => '13:00:00',
+            'check_out_time' => '17:00:00',
+            'status' => 'Half Day',
+        ]);
+
+        $migration = require database_path('migrations/2026_12_18_170000_reclassify_attendance_statuses_for_updated_cutoffs.php');
+        $migration->up();
+
+        $this->assertSame('Undertime', $lateCheckIn->fresh()->status);
+        $this->assertSame('Undertime', $earlyCheckout->fresh()->status);
+        $this->assertSame('Late', $gracePeriodCheckIn->fresh()->status);
+        $this->assertSame('Half Day', $manualHalfDay->fresh()->status);
+        $this->assertSame('Undertime', $previouslyAutomaticHalfDay->fresh()->status);
     }
 
     public function test_overnight_shift_prevents_absence_reconciliation_on_checkout_date(): void

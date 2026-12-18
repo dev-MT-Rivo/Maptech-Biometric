@@ -80,6 +80,8 @@ class EmployeeAttendanceController extends Controller
     {
         $data = $request->validate([
             'reflection' => 'required|string|max:2000',
+            'date_from' => 'nullable|date_format:Y-m-d',
+            'date_to' => 'nullable|date_format:Y-m-d',
         ]);
         $reflection = trim($data['reflection']);
         if ($reflection === '') {
@@ -132,8 +134,8 @@ class EmployeeAttendanceController extends Controller
 
         return redirect()
             ->route('employee.attendance.index', [
-                'date_from' => $attendance->attendance_date->toDateString(),
-                'date_to' => $attendance->attendance_date->toDateString(),
+                'date_from' => $data['date_from'] ?? $attendance->attendance_date->toDateString(),
+                'date_to' => $data['date_to'] ?? $attendance->attendance_date->toDateString(),
             ])
             ->with('success', 'Absence reflection submitted for HR approval.');
     }

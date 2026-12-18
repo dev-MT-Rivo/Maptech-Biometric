@@ -116,34 +116,20 @@ class Attendance extends Model
         return true;
     }
 
-    public static function isHalfDayCheckIn(?string $checkInTime): bool
-    {
-        if (empty($checkInTime)) {
-            return false;
-        }
-
-        try {
-            // Check-ins from 1:00 PM onward are treated as half day.
-            return Carbon::parse($checkInTime)->format('H:i:s') >= '13:00:00';
-        } catch (\Throwable) {
-            return false;
-        }
-    }
-
     public static function statusForCheckIn(?string $checkInTime): string
     {
         if (empty($checkInTime)) {
             return 'Present';
         }
 
-        if (self::isHalfDayCheckIn($checkInTime)) {
-            return 'Half Day';
-        }
-
         try {
-            return Carbon::parse($checkInTime)->format('H:i:s') > '08:15:00'
-                ? 'Late'
-                : 'Present';
+            $time = Carbon::parse($checkInTime)->format('H:i');
+
+            if ($time >= '08:16') {
+                return 'Undertime';
+            }
+
+            return $time >= '08:01' ? 'Late' : 'Present';
         } catch (\Throwable) {
             return 'Present';
         }
@@ -163,7 +149,7 @@ class Attendance extends Model
         }
 
         try {
-            return Carbon::parse($checkOutTime)->format('H:i:s') < '16:00:00';
+            return Carbon::parse($checkOutTime)->format('H:i') < '17:00';
         } catch (\Throwable) {
             return false;
         }

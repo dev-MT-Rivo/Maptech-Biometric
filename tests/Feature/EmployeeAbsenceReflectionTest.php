@@ -157,6 +157,48 @@ class EmployeeAbsenceReflectionTest extends TestCase
         $this->assertSame(2, AttendanceAbsenceReflectionRequest::query()->count());
     }
 
+    public function test_submitting_reflection_preserves_the_selected_attendance_date_range(): void
+    {
+        [$employeeUser, , , $attendance] = $this->createUsersAndAttendance();
+        Attendance::create([
+            'employee_id' => $attendance->employee_id,
+            'attendance_date' => '2026-10-16',
+            'status' => 'Present',
+            'source' => 'Biometric',
+        ]);
+
+        $dateFrom = '2026-10-15';
+        $dateTo = '2026-10-16';
+        $this->actingAs($employeeUser)
+            ->get(route('employee.attendance.index', [
+                'date_from' => $dateFrom,
+                'date_to' => $dateTo,
+            ]))
+            ->assertOk()
+            ->assertSee('name="date_from" value="'.$dateFrom.'"', false)
+            ->assertSee('name="date_to" value="'.$dateTo.'"', false);
+
+        $this->actingAs($employeeUser)
+            ->post(route('employee.attendance.absence-reflections.store', $attendance), [
+                'reflection' => 'I had a family emergency.',
+                'date_from' => $dateFrom,
+                'date_to' => $dateTo,
+            ])
+            ->assertRedirect(route('employee.attendance.index', [
+                'date_from' => $dateFrom,
+                'date_to' => $dateTo,
+            ]));
+
+        $this->actingAs($employeeUser)
+            ->get(route('employee.attendance.index', [
+                'date_from' => $dateFrom,
+                'date_to' => $dateTo,
+            ]))
+            ->assertOk()
+            ->assertSee('Oct 15, 2026')
+            ->assertSee('Oct 16, 2026');
+    }
+
     public function test_final_admin_denial_keeps_reflection_off_the_attendance_record(): void
     {
         [$employeeUser, $hrAdmin, $superAdmin, $attendance] = $this->createUsersAndAttendance();

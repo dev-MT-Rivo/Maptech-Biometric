@@ -161,6 +161,8 @@
                                 @if($attendance->status === 'Absent' && blank($attendance->absence_reflection) && ! in_array($latestReflectionRequest?->status, ['Pending HR Approval', 'Pending Admin Approval'], true))
                                     <form method="POST" action="{{ route('employee.attendance.absence-reflections.store', $attendance) }}" class="no-print mt-2">
                                         @csrf
+                                        <input type="hidden" name="date_from" value="{{ $dateFrom }}">
+                                        <input type="hidden" name="date_to" value="{{ $dateTo }}">
                                         <label class="visually-hidden" for="absence-reflection-{{ $attendance->id }}">Absence reflection</label>
                                         <textarea id="absence-reflection-{{ $attendance->id }}" name="reflection" class="form-control form-control-sm mb-2" rows="3" maxlength="2000" required placeholder="Explain your absence"></textarea>
                                         <button type="submit" class="btn btn-sm btn-outline-primary">
