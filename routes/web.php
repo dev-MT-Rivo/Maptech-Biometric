@@ -76,7 +76,11 @@ Route::middleware(['auth', EnsureUserIsActive::class, EnsurePasswordChanged::cla
 
     // People management - Super Admin and HR Admin only
     Route::middleware('role:Super Admin,HR Admin')->group(function () {
+        Route::get('departments/export', [DepartmentController::class, 'exportCsv'])->name('departments.export');
+        Route::post('departments/import', [DepartmentController::class, 'importCsv'])->name('departments.import');
         Route::resource('departments', DepartmentController::class);
+        Route::get('positions/export', [PositionController::class, 'exportCsv'])->name('positions.export');
+        Route::post('positions/import', [PositionController::class, 'importCsv'])->name('positions.import');
         Route::resource('positions', PositionController::class);
         Route::get('employees/inactive', [EmployeeController::class, 'inactive'])->name('employees.inactive');
         Route::patch('employees/{employeeId}/deactivate', [EmployeeController::class, 'deactivate'])->name('employees.deactivate');

@@ -8,7 +8,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Position extends Model
 {
-    protected $fillable = ['name', 'department_id', 'description', 'is_active'];
+    protected $fillable = ['name', 'department_id', 'description', 'base_salary', 'is_active'];
 
     protected $casts = [
         'is_active' => 'boolean',

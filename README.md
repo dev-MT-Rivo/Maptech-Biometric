@@ -53,6 +53,17 @@ Every imported row must include a biometric ID. Optional profile values may be b
 
 Use **Deactivate** to retain an employee profile without listing it among active employees. Deactivated profiles appear under **Inactive employees** and can be reactivated. Deactivation disables the linked Employee-role login while retaining attendance and other records. Previously deleted employee profiles are also available there for reactivation.
 
+### Department and position CSV transfer
+
+Super Admins and HR Admins can export and import departments and positions from their respective admin pages. Exported CSVs include active and inactive records. Use the exported headers when preparing imports:
+
+```text
+departments: name, code, description, is_active
+positions: name, department, description, base_salary, is_active
+```
+
+For positions, `department` must match an existing department name. Blank codes, descriptions, and base salaries are allowed; blank `is_active` values default to active. Imports skip existing department names/codes and position names, and report rows that could not be imported.
+
 ### HR attendance and DTR
 
 The HR Admin DTR is available at `/admin/attendance/hr-admin` to Super Admins and HR Admins. It supports date, employee, and status filters, and printable DTRs for one or all employees. Deactivated employees and their attendance history are omitted from DTRs and attendance lists.
