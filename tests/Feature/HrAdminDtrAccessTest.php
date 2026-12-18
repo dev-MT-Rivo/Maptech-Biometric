@@ -487,8 +487,8 @@ class HrAdminDtrAccessTest extends TestCase
             ->assertSee('July 5, 2026')
             ->assertSee('Jul 04, 2026')
             ->assertSee('Jul 05, 2026')
-            ->assertSee('REST DAY')
-            ->assertSee('REST DAY: 1')
+            ->assertSee('Rest Day')
+            ->assertSee('Rest Day: 1')
             ->assertSee('Absent: 1')
             ->assertSee('Present: 1');
 

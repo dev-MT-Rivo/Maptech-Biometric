@@ -78,7 +78,7 @@
     <div class="col-md-6 col-xl-3">
         <div class="stat-card">
             <div>
-                <div class="stat-label">REST DAY</div>
+                <div class="stat-label">Rest Day</div>
                 <div class="stat-value">{{ $totalRestDay }}</div>
             </div>
             <div class="stat-icon" style="background:#f3f4f6; color:#6b7280;"><i class="fas fa-bed"></i></div>
@@ -128,7 +128,7 @@
                                         default => 'bg-secondary',
                                     };
                                 @endphp
-                                <span class="badge {{ $statusClass }}">{{ $attendance->status === 'Rest Day' ? 'REST DAY' : $attendance->status }}</span>
+                                <span class="badge {{ $statusClass }}">{{ $attendance->status }}</span>
                             </td>
                             <td>
                                 @foreach($timeCorrectionEntries as $entry)

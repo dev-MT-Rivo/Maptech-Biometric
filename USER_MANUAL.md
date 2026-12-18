@@ -215,7 +215,7 @@ There are three attendance views:
 - filter by date range
 - optional filter by employee
 - view each shift as a separate row, including overnight check-out dates
-- Saturdays and Sundays appear as REST DAY when there are no check-in or check-out times; a weekend with punches keeps its attendance status. Rest-day rows are display-only.
+- Saturdays and Sundays appear as Rest Day when there are no check-in or check-out times; a weekend with punches keeps its attendance status. Rest-day rows are display-only.
 - HR can request a fill for a missing punch with a required reason. The attendance log changes only after Super Admin approval; denied requests show the admin's reason and may be resubmitted.
 - Super Admins review and approve or deny requests from Admin > Attendance > Punch Requests. A reason is required when denying.
 - Employees can submit an absence reflection from My Attendance for a past attendance record marked Absent. HR Admin reviews it first, then a Super Admin gives final approval. Only final approval saves the reflection; employees can see the request status and decision reason, and denied requests can be resubmitted.

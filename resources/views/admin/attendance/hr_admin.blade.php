@@ -50,7 +50,7 @@
                         <option value="Half Day" @selected($status === 'Half Day')>Half Day</option>
                         <option value="Absent" @selected($status === 'Absent')>Absent</option>
                         <option value="Leave" @selected($status === 'Leave')>On Leave</option>
-                        <option value="Rest Day" @selected($status === 'Rest Day')>REST DAY</option>
+                        <option value="Rest Day" @selected($status === 'Rest Day')>Rest Day</option>
                     </select>
                     <div class="d-flex align-items-center gap-2">
                         <label for="attendance-per-page" class="form-label mb-0 small">Rows</label>
@@ -148,7 +148,7 @@
                     <div class="report-value">{{ $absentCount }}</div>
                 </div>
                 <div class="report-block">
-                    <div class="report-label">REST DAY</div>
+                    <div class="report-label">Rest Day</div>
                     <div class="report-value">{{ $restDayCount }}</div>
                 </div>
                 <div class="report-block">
@@ -208,7 +208,7 @@
         </div>
         <div class="col">
             <div class="card p-3 h-100 hr-summary-card">
-                <div class="text-muted">REST DAY</div>
+                <div class="text-muted">Rest Day</div>
                 <h3 class="mb-0">{{ $restDayCount }}</h3>
             </div>
         </div>
@@ -223,7 +223,7 @@
     <section class="card mb-4 attendance-calendar" aria-labelledby="attendance-calendar-heading">
         <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
             <h2 id="attendance-calendar-heading" class="h5 mb-0">Daily Attendance Calendar</h2>
-            <span class="text-muted small">Missing active employees are marked absent on completed weekdays. Weekends show REST DAY unless punches were recorded; rest-day rows are not saved as attendance.</span>
+            <span class="text-muted small">Missing active employees are marked absent on completed weekdays. Weekends show Rest Day unless punches were recorded; rest-day rows are not saved as attendance.</span>
         </div>
         <div class="card-body">
             <div class="attendance-calendar-grid">
@@ -245,7 +245,7 @@
                         @if($calendarDay['total'] > 0)
                             <div class="attendance-calendar-total">{{ $calendarDay['total'] }} {{ \Illuminate\Support\Str::plural('DTR row', $calendarDay['total']) }}</div>
                             <div class="attendance-calendar-statuses">
-                                @foreach(['present' => 'Present', 'late' => 'Late', 'overtime' => 'OT', 'undertime' => 'Undertime', 'leave' => 'Leave', 'absent' => 'Absent', 'rest_day' => 'REST DAY', 'other' => 'Other'] as $statusKey => $statusLabel)
+                                @foreach(['present' => 'Present', 'late' => 'Late', 'overtime' => 'OT', 'undertime' => 'Undertime', 'leave' => 'Leave', 'absent' => 'Absent', 'rest_day' => 'Rest Day', 'other' => 'Other'] as $statusKey => $statusLabel)
                                     @if($calendarDay[$statusKey] > 0)
                                         <span>{{ $statusLabel }}: {{ $calendarDay[$statusKey] }}</span>
                                     @endif
@@ -383,7 +383,7 @@
                                     </form>
                                 @else
                                                     <span class="badge {{ $attendance->status === 'Present' ? 'bg-success' : ($attendance->status === 'Late' ? 'bg-warning text-dark' : ($attendance->status === 'Undertime' ? 'bg-danger' : ($attendance->status === 'Overtime' ? 'bg-overtime' : 'bg-secondary'))) }}">
-                                                        {{ $attendance->status === 'Rest Day' ? 'REST DAY' : $attendance->status }}
+                                                        {{ $attendance->status }}
                                     </span>
                                 @endif
                             </td>

@@ -66,7 +66,7 @@ class AttendanceDtrRowBuilder
                     'employee_id' => $employee->id,
                     'attendance_date' => $date->toDateString(),
                     'status' => 'Rest Day',
-                    'source' => 'REST DAY',
+                    'source' => 'Rest Day',
                 ]);
                 $restDay->setRelation('employee', $employee);
                 $restDay->setRelation('correctionRequests', collect());

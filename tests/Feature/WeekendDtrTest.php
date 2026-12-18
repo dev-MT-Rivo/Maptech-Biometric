@@ -50,7 +50,7 @@ class WeekendDtrTest extends TestCase
                 ->assertSee('Jul 04, 2026')
                 ->assertSee('Jul 05, 2026')
                 ->assertSee('Late')
-                ->assertSee('REST DAY');
+                ->assertSee('Rest Day');
 
             $restDayFilterResponse = $this->actingAs($hrUser)
                 ->get(route('admin.attendance.hr-admin', [
@@ -60,7 +60,7 @@ class WeekendDtrTest extends TestCase
                     'status' => 'Rest Day',
                 ]))
                 ->assertOk()
-                ->assertSee('REST DAY');
+                ->assertSee('Rest Day');
             $restDayFilterResponse->assertDontSee('id="attendance-'.$attendance->id.'"', false);
 
             $this->actingAs($employeeUser)
@@ -70,7 +70,7 @@ class WeekendDtrTest extends TestCase
                 ]))
                 ->assertOk()
                 ->assertSee('Late')
-                ->assertSee('REST DAY');
+                ->assertSee('Rest Day');
 
             $this->actingAs($hrUser)
                 ->get(route('admin.attendance.receipt', [
@@ -81,7 +81,7 @@ class WeekendDtrTest extends TestCase
                 ]))
                 ->assertOk()
                 ->assertSee('Late')
-                ->assertSee('REST DAY');
+                ->assertSee('Rest Day');
 
             $this->assertDatabaseCount('attendances', 1);
         } finally {
