@@ -215,6 +215,10 @@ There are three attendance views:
 - filter by date range
 - optional filter by employee
 - view each shift as a separate row, including overnight check-out dates
+- Saturdays and Sundays appear as REST DAY when there are no check-in or check-out times; a weekend with punches keeps its attendance status. Rest-day rows are display-only.
+- HR can request a fill for a missing punch with a required reason. The attendance log changes only after Super Admin approval; denied requests show the admin's reason and may be resubmitted.
+- Super Admins review and approve or deny requests from Admin > Attendance > Punch Requests. A reason is required when denying.
+- Employees can submit an absence reflection from My Attendance for a past attendance record marked Absent. HR Admin reviews it first, then a Super Admin gives final approval. Only final approval saves the reflection; employees can see the request status and decision reason, and denied requests can be resubmitted.
 - review biometric Overtime In/Out punches in a separate section from regular check-in/out; the printable DTR includes the same section
 - view totals for Present, Late, Overtime, and Others
 - paginate through records
@@ -223,7 +227,7 @@ There are three attendance views:
 - generate printable summary by date range
 - single employee or all employees scope
 
-Employees can submit or update a reflection on their own attendance history for any day marked Absent. Reflections appear in employee attendance history, admin attendance views, and printable receipts.
+After final Super Admin approval, an absence reflection appears in the employee's attendance history, admin attendance views, and printable receipts.
 
 When an attendance list or report is opened, active employees with no attendance record are automatically marked Absent for completed weekdays in the selected date range. Existing attendance and Leave records are preserved. Weekends and the current day are not automatically marked absent; reflections can be submitted after an absence appears in the employee's attendance history.
 

@@ -59,6 +59,8 @@ Route::middleware(['auth', EnsureUserIsActive::class, EnsurePasswordChanged::cla
 
     Route::middleware('role:Employee')->prefix('employee')->name('employee.')->group(function () {
         Route::get('/attendance', [\App\Http\Controllers\Employee\EmployeeAttendanceController::class, 'index'])->name('attendance.index');
+        Route::post('/attendance/{attendance}/absence-reflections', [\App\Http\Controllers\Employee\EmployeeAttendanceController::class, 'submitAbsenceReflection'])
+            ->name('attendance.absence-reflections.store');
     });
 });
 
@@ -108,6 +110,10 @@ Route::middleware(['auth', EnsureUserIsActive::class, EnsurePasswordChanged::cla
         Route::delete('attendance/{attendance}', [AttendanceController::class, 'destroy'])->name('attendance.destroy');
         Route::post('attendance/status', [AttendanceController::class, 'updateStatus'])->name('attendance.status');
         Route::post('attendance/{attendance}/overtime-review', [AttendanceController::class, 'reviewOvertime'])->name('attendance.overtime-review');
+        Route::get('attendance/correction-requests', [AttendanceController::class, 'correctionRequests'])->name('attendance.correction-requests.index');
+        Route::post('attendance/correction-requests/{correctionRequest}/review', [AttendanceController::class, 'reviewCorrectionRequest'])->name('attendance.correction-requests.review');
+        Route::post('attendance/absence-reflections/{reflectionRequest}/admin-review', [AttendanceController::class, 'reviewAbsenceReflectionByAdmin'])
+            ->name('attendance.absence-reflections.admin-review');
         Route::get('biometric-logs/import', [AttendanceController::class, 'importForm'])->name('attendance.import');
         Route::post('biometric-logs/import', [AttendanceController::class, 'importDat'])->name('attendance.import.store');
     });
@@ -116,6 +122,18 @@ Route::middleware(['auth', EnsureUserIsActive::class, EnsurePasswordChanged::cla
     Route::middleware('role:Super Admin,HR Admin')->group(function () {
         Route::get('biometric-logs', [BiometricLogController::class, 'index'])->name('biometric-logs.index');
         Route::post('biometric-logs/replay', [BiometricLogController::class, 'replay'])->name('biometric-logs.replay');
+    });
+
+    Route::middleware('role:HR Admin')->group(function () {
+        Route::post('attendance/{attendance}/correction-requests', [AttendanceController::class, 'submitCorrectionRequest'])
+            ->name('attendance.correction-requests.store');
+        Route::post('attendance/absence-reflections/{reflectionRequest}/hr-review', [AttendanceController::class, 'reviewAbsenceReflectionByHr'])
+            ->name('attendance.absence-reflections.hr-review');
+    });
+
+    Route::middleware('role:Super Admin,HR Admin')->group(function () {
+        Route::get('attendance/absence-reflections', [AttendanceController::class, 'absenceReflectionRequests'])
+            ->name('attendance.absence-reflections.index');
     });
 
     // Personnel management

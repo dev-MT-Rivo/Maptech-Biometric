@@ -4,10 +4,13 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\Attendance;
+use App\Models\AttendanceAbsenceReflectionRequest;
+use App\Models\AttendanceCorrectionRequest;
 use App\Models\BiometricDevice;
 use App\Models\BiometricLog;
 use App\Models\Employee;
 use App\Services\AttendanceAbsenceReconciler;
+use App\Services\AttendanceDtrRowBuilder;
 use App\Services\BiometricLogRecorder;
 use App\Services\ZktecoAttlogParser;
 use App\Services\ZktecoAttendanceService;
@@ -121,7 +124,11 @@ class AttendanceController extends Controller
             ]);
     }
 
-    public function hrAdmin(Request $request, AttendanceAbsenceReconciler $absenceReconciler)
+    public function hrAdmin(
+        Request $request,
+        AttendanceAbsenceReconciler $absenceReconciler,
+        AttendanceDtrRowBuilder $dtrRowBuilder
+    )
     {
         $perPageOptions = [10, 20, 50, 100];
         $perPageInput = $request->query('per_page', '10');
@@ -149,7 +156,12 @@ class AttendanceController extends Controller
             ? Employee::where('is_active', true)->findOrFail($employeeId)
             : null;
 
-        $query = Attendance::with(['employee.department', 'employee.position', 'employee.status'])
+        $query = Attendance::with([
+            'employee.department',
+            'employee.position',
+            'employee.status',
+            'correctionRequests',
+        ])
             ->whereHas('employee', fn ($query) => $query->where('is_active', true))
             ->whereDate('attendance_date', '>=', $dateFrom)
             ->whereDate('attendance_date', '<=', $dateTo);
@@ -159,7 +171,14 @@ class AttendanceController extends Controller
         }
 
         $recordedAttendances = $query->get();
-        $calendarAttendanceByDate = $recordedAttendances->groupBy(
+        $attendances = $dtrRowBuilder->build(
+            $recordedAttendances,
+            $employees,
+            Carbon::parse($dateFrom),
+            Carbon::parse($dateTo),
+            $employeeId
+        );
+        $calendarAttendanceByDate = $attendances->groupBy(
             fn (Attendance $attendance) => $attendance->attendance_date->toDateString()
         );
         $calendarDays = collect();
@@ -174,6 +193,7 @@ class AttendanceController extends Controller
             $undertime = $dayAttendances->where('status', 'Undertime')->count();
             $leave = $dayAttendances->where('status', 'Leave')->count();
             $absent = $dayAttendances->where('status', 'Absent')->count();
+            $restDay = $dayAttendances->where('status', 'Rest Day')->count();
 
             $calendarDays->push([
                 'date' => $calendarDate->copy(),
@@ -184,20 +204,13 @@ class AttendanceController extends Controller
                 'undertime' => $undertime,
                 'leave' => $leave,
                 'absent' => $absent,
-                'other' => $dayAttendances->count() - $present - $late - $overtime - $undertime - $leave - $absent,
+                'rest_day' => $restDay,
+                'other' => $dayAttendances->count() - $present - $late - $overtime - $undertime - $leave - $absent - $restDay,
             ]);
         }
         $calendarLeadingDays = (int) Carbon::parse($dateFrom)->dayOfWeek;
 
-        $attendances = $this->buildHrDtrRows(
-            $recordedAttendances,
-            $employees,
-            Carbon::parse($dateFrom),
-            Carbon::parse($dateTo),
-            $employeeId
-        );
-
-        if (in_array($status, ['Present', 'Late', 'Overtime', 'Undertime', 'Absent', 'Leave', 'Half Day'], true)) {
+        if (in_array($status, ['Present', 'Late', 'Overtime', 'Undertime', 'Absent', 'Leave', 'Half Day', 'Rest Day'], true)) {
             $attendances = $attendances->where('status', $status)->values();
         } else {
             $status = '';
@@ -210,7 +223,8 @@ class AttendanceController extends Controller
         $undertimeCount = $attendances->where('status', 'Undertime')->count();
         $leaveCount = $attendances->where('status', 'Leave')->count();
         $absentCount = $attendances->where('status', 'Absent')->count();
-        $otherCount = $totalCount - $presentCount - $lateCount - $overtimeCount - $undertimeCount - $leaveCount - $absentCount;
+        $restDayCount = $attendances->where('status', 'Rest Day')->count();
+        $otherCount = $totalCount - $presentCount - $lateCount - $overtimeCount - $undertimeCount - $leaveCount - $absentCount - $restDayCount;
 
         $attendances = new LengthAwarePaginator(
             $attendances->forPage((int) $request->get('page', 1), $perPage)->values(),
@@ -241,6 +255,7 @@ class AttendanceController extends Controller
             'undertimeCount',
             'leaveCount',
             'absentCount',
+            'restDayCount',
             'otherCount'
         ));
     }
@@ -286,17 +301,6 @@ class AttendanceController extends Controller
     /**
      * Return saved attendance rows in ascending date and check-in order.
      */
-    private function buildHrDtrRows($recordedAttendances, $employees, Carbon $dateFrom, Carbon $dateTo, $employeeId)
-    {
-        return $recordedAttendances
-            ->when($employeeId, fn ($collection) => $collection->where('employee_id', $employeeId))
-            ->sort(function (Attendance $left, Attendance $right) {
-                return $left->attendance_date <=> $right->attendance_date
-                    ?: strcmp((string) $left->check_in_time, (string) $right->check_in_time);
-            })
-            ->values();
-    }
-
     private function getOvertimePunches(string $dateFrom, string $dateTo, $employeeId = null)
     {
         return BiometricLog::query()
@@ -331,7 +335,11 @@ class AttendanceController extends Controller
             ->values();
     }
 
-    public function receipt(Request $request, AttendanceAbsenceReconciler $absenceReconciler)
+    public function receipt(
+        Request $request,
+        AttendanceAbsenceReconciler $absenceReconciler,
+        AttendanceDtrRowBuilder $dtrRowBuilder
+    )
     {
         $scope = $request->get('scope', 'single');
         $dateFrom = $request->get('date_from', now()->startOfMonth()->toDateString());
@@ -359,7 +367,7 @@ class AttendanceController extends Controller
         }
 
         $recordedAttendances = $query->get();
-        $attendances = $this->buildHrDtrRows(
+        $attendances = $dtrRowBuilder->build(
             $recordedAttendances,
             $employees,
             Carbon::parse($dateFrom),
@@ -580,7 +588,7 @@ class AttendanceController extends Controller
             ->with('success', 'Attendance record updated.');
     }
 
-    public function fillMissingTime(Request $request, Attendance $attendance)
+    public function submitCorrectionRequest(Request $request, Attendance $attendance)
     {
         $attendanceDate = $attendance->attendance_date->toDateString();
         $data = $request->validate([
@@ -606,68 +614,315 @@ class AttendanceController extends Controller
                 ]);
             }
 
-            $checkOutDate = $lockedAttendance->check_out_date?->toDateString() ?? $attendanceDate;
-            if ($field === 'check_out_time') {
-                $checkOutDate = Carbon::parse($data['check_out_date'] ?? $attendanceDate)->toDateString();
-            }
-
-            $checkInTime = $field === 'check_in_time' ? $time : $lockedAttendance->check_in_time;
-            $checkOutTime = $field === 'check_out_time' ? $time : $lockedAttendance->check_out_time;
-
-            if (
-                $checkOutTime !== null
-                && $checkInTime !== null
-                && $checkOutDate === $attendanceDate
-                && $checkOutTime <= $checkInTime
-            ) {
+            if ($lockedAttendance->correctionRequests()
+                ->where('time_field', $field)
+                ->where('status', 'Pending')
+                ->exists()) {
                 throw ValidationException::withMessages([
-                    'time' => 'Check-out must be after check-in. For overnight shifts, choose a later check-out date.',
+                    'time' => 'A request for this missing punch is already awaiting admin review.',
                 ]);
             }
 
-            $lockedAttendance->{$field} = $time;
-            if ($field === 'check_out_time') {
-                $lockedAttendance->check_out_date = $checkOutDate;
-            }
-
-            if (! in_array($lockedAttendance->status, ['Leave', 'Overtime'], true)) {
-                $lockedAttendance->status = Attendance::statusForTimes(
-                    $lockedAttendance->check_in_time,
-                    $lockedAttendance->check_out_time,
-                    $attendanceDate,
-                    $lockedAttendance->check_out_date?->toDateString()
-                );
-
-                if (Attendance::isOvertimeCheckout($lockedAttendance->check_out_time)) {
-                    $lockedAttendance->status = 'Overtime';
-                    $lockedAttendance->overtime_approval_status ??= 'Pending';
-                    $lockedAttendance->overtime_reason ??= 'Auto-detected from checkout time.';
-                }
-            }
-
-            $reasonNote = sprintf(
-                'HR attendance correction (%s %s): %s',
-                $label,
+            $checkOutDate = $field === 'check_out_time'
+                ? Carbon::parse($data['check_out_date'] ?? $attendanceDate)->toDateString()
+                : $lockedAttendance->check_out_date?->toDateString();
+            $this->validateCorrectionPunchOrder(
+                $lockedAttendance,
+                $field,
                 $time,
-                $reason
+                $checkOutDate
             );
-            $lockedAttendance->notes = filled($lockedAttendance->notes)
-                ? $lockedAttendance->notes."\n".$reasonNote
-                : $reasonNote;
-            $lockedAttendance->save();
+
+            $correctionRequest = AttendanceCorrectionRequest::create([
+                'attendance_id' => $lockedAttendance->id,
+                'requested_by' => Auth::id(),
+                'time_field' => $field,
+                'requested_time' => $time,
+                'check_out_date' => $field === 'check_out_time' ? $checkOutDate : null,
+                'reason' => $reason,
+                'status' => 'Pending',
+            ]);
 
             if (class_exists('\App\Models\ActivityLog')) {
                 \App\Models\ActivityLog::create([
                     'user_id' => Auth::id(),
-                    'action' => 'fill_missing_attendance_time',
-                    'model' => 'Attendance',
-                    'model_id' => $lockedAttendance->id,
-                    'description' => "Filled missing {$label} time for attendance record {$lockedAttendance->id}. Reason: {$reason}",
+                    'action' => 'request_attendance_correction',
+                    'model' => 'AttendanceCorrectionRequest',
+                    'model_id' => $correctionRequest->id,
+                    'description' => "Requested {$label} time {$time} for attendance record {$lockedAttendance->id}. Reason: {$reason}",
                 ]);
             }
         });
 
-        return back()->with('success', "Missing {$label} time filled.");
+        return back()->with('success', "Missing {$label} punch submitted for admin approval.");
+    }
+
+    public function correctionRequests()
+    {
+        $correctionRequests = AttendanceCorrectionRequest::query()
+            ->with(['attendance.employee', 'requester', 'reviewer'])
+            ->orderByRaw("CASE WHEN status = 'Pending' THEN 0 ELSE 1 END")
+            ->latest()
+            ->paginate(20);
+
+        return view('admin.attendance.correction_requests', compact('correctionRequests'));
+    }
+
+    public function reviewCorrectionRequest(Request $request, AttendanceCorrectionRequest $correctionRequest)
+    {
+        $data = $request->validate([
+            'decision' => 'required|in:approved,denied',
+            'decision_reason' => 'nullable|string|max:1000',
+        ]);
+        $decisionReason = trim($data['decision_reason'] ?? '');
+
+        if ($data['decision'] === 'denied' && $decisionReason === '') {
+            throw ValidationException::withMessages([
+                'decision_reason' => 'Please provide a reason when denying a request.',
+            ]);
+        }
+
+        DB::transaction(function () use ($correctionRequest, $data, $decisionReason) {
+            $lockedRequest = AttendanceCorrectionRequest::query()
+                ->lockForUpdate()
+                ->findOrFail($correctionRequest->id);
+            if ($lockedRequest->status !== 'Pending') {
+                throw ValidationException::withMessages([
+                    'decision' => 'This correction request has already been reviewed.',
+                ]);
+            }
+
+            $attendance = Attendance::query()
+                ->lockForUpdate()
+                ->findOrFail($lockedRequest->attendance_id);
+            $status = $data['decision'] === 'approved' ? 'Approved' : 'Denied';
+
+            if ($status === 'Approved') {
+                if (! blank($attendance->{$lockedRequest->time_field})) {
+                    throw ValidationException::withMessages([
+                        'decision' => 'This punch was filled before the request could be approved.',
+                    ]);
+                }
+
+                $requestedTime = Carbon::parse($lockedRequest->requested_time)->format('H:i:s');
+                $checkOutDate = $lockedRequest->time_field === 'check_out_time'
+                    ? $lockedRequest->check_out_date?->toDateString() ?? $attendance->attendance_date->toDateString()
+                    : $attendance->check_out_date?->toDateString();
+                $this->validateCorrectionPunchOrder(
+                    $attendance,
+                    $lockedRequest->time_field,
+                    $requestedTime,
+                    $checkOutDate
+                );
+
+                $attendance->{$lockedRequest->time_field} = $requestedTime;
+                if ($lockedRequest->time_field === 'check_out_time') {
+                    $attendance->check_out_date = $checkOutDate;
+                }
+
+                if (! in_array($attendance->status, ['Leave', 'Overtime'], true)) {
+                    $attendance->status = Attendance::statusForTimes(
+                        $attendance->check_in_time,
+                        $attendance->check_out_time,
+                        $attendance->attendance_date->toDateString(),
+                        $attendance->check_out_date?->toDateString()
+                    );
+
+                    if (Attendance::isOvertimeCheckout($attendance->check_out_time)) {
+                        $attendance->status = 'Overtime';
+                        $attendance->overtime_approval_status ??= 'Pending';
+                        $attendance->overtime_reason ??= 'Auto-detected from checkout time.';
+                    }
+                }
+
+                $label = $lockedRequest->time_field === 'check_in_time' ? 'check-in' : 'check-out';
+                $reasonNote = sprintf(
+                    'HR attendance correction (%s %s): %s',
+                    $label,
+                    $requestedTime,
+                    $lockedRequest->reason
+                );
+                $attendance->notes = filled($attendance->notes)
+                    ? $attendance->notes."\n".$reasonNote
+                    : $reasonNote;
+                $attendance->save();
+            }
+
+            $lockedRequest->forceFill([
+                'status' => $status,
+                'reviewed_by' => Auth::id(),
+                'reviewed_at' => now(),
+                'decision_reason' => $decisionReason !== '' ? $decisionReason : null,
+            ])->save();
+
+            if (class_exists('\App\Models\ActivityLog')) {
+                \App\Models\ActivityLog::create([
+                    'user_id' => Auth::id(),
+                    'action' => 'review_attendance_correction',
+                    'model' => 'AttendanceCorrectionRequest',
+                    'model_id' => $lockedRequest->id,
+                    'description' => "Attendance correction request {$status}. ".($decisionReason !== '' ? "Reason: {$decisionReason}" : ''),
+                ]);
+            }
+        });
+
+        return back()->with('success', 'Attendance correction request '.strtolower($data['decision']).'.');
+    }
+
+    public function absenceReflectionRequests()
+    {
+        $user = Auth::user();
+        if ($user->hasRole('HR Admin')) {
+            $status = 'Pending HR Approval';
+        } elseif ($user->hasRole('Super Admin')) {
+            $status = 'Pending Admin Approval';
+        } else {
+            abort(403);
+        }
+
+        $reflectionRequests = AttendanceAbsenceReflectionRequest::query()
+            ->with(['attendance.employee', 'submitter', 'hrReviewer'])
+            ->where('status', $status)
+            ->latest()
+            ->paginate(20);
+
+        return view('admin.attendance.absence_reflection_requests', compact('reflectionRequests'));
+    }
+
+    public function reviewAbsenceReflectionByHr(
+        Request $request,
+        AttendanceAbsenceReflectionRequest $reflectionRequest
+    ) {
+        return $this->reviewAbsenceReflection($request, $reflectionRequest, 'hr');
+    }
+
+    public function reviewAbsenceReflectionByAdmin(
+        Request $request,
+        AttendanceAbsenceReflectionRequest $reflectionRequest
+    ) {
+        return $this->reviewAbsenceReflection($request, $reflectionRequest, 'admin');
+    }
+
+    private function reviewAbsenceReflection(
+        Request $request,
+        AttendanceAbsenceReflectionRequest $reflectionRequest,
+        string $stage
+    ) {
+        $data = $request->validate([
+            'decision' => 'required|in:approved,denied',
+            'decision_reason' => 'nullable|string|max:1000',
+        ]);
+        $decisionReason = trim($data['decision_reason'] ?? '');
+        if ($data['decision'] === 'denied' && $decisionReason === '') {
+            throw ValidationException::withMessages([
+                'decision_reason' => 'Please provide a reason when denying an absence reflection.',
+            ]);
+        }
+
+        $expectedStatus = $stage === 'hr' ? 'Pending HR Approval' : 'Pending Admin Approval';
+        $nextStatus = $stage === 'hr'
+            ? ($data['decision'] === 'approved' ? 'Pending Admin Approval' : 'Denied by HR')
+            : ($data['decision'] === 'approved' ? 'Approved' : 'Denied by Admin');
+
+        DB::transaction(function () use (
+            $reflectionRequest,
+            $data,
+            $decisionReason,
+            $stage,
+            $expectedStatus,
+            $nextStatus
+        ) {
+            $lockedRequest = AttendanceAbsenceReflectionRequest::query()
+                ->lockForUpdate()
+                ->findOrFail($reflectionRequest->id);
+            if ($lockedRequest->status !== $expectedStatus) {
+                throw ValidationException::withMessages([
+                    'decision' => 'This absence reflection is not awaiting your approval.',
+                ]);
+            }
+
+            if ($data['decision'] === 'approved') {
+                $attendance = Attendance::query()
+                    ->lockForUpdate()
+                    ->findOrFail($lockedRequest->attendance_id);
+                if (
+                    $attendance->status !== 'Absent'
+                    || filled($attendance->check_in_time)
+                    || filled($attendance->check_out_time)
+                ) {
+                    throw ValidationException::withMessages([
+                        'decision' => 'This attendance record is no longer marked Absent, so the reflection cannot be approved.',
+                    ]);
+                }
+
+                if ($stage === 'admin') {
+                    $attendance->absence_reflection = $lockedRequest->reflection;
+                    $attendance->save();
+                }
+            }
+
+            $reviewedAt = now();
+            if ($stage === 'hr') {
+                $lockedRequest->forceFill([
+                    'status' => $nextStatus,
+                    'hr_reviewed_by' => Auth::id(),
+                    'hr_reviewed_at' => $reviewedAt,
+                    'hr_decision_reason' => $decisionReason !== '' ? $decisionReason : null,
+                ])->save();
+            } else {
+                $lockedRequest->forceFill([
+                    'status' => $nextStatus,
+                    'admin_reviewed_by' => Auth::id(),
+                    'admin_reviewed_at' => $reviewedAt,
+                    'admin_decision_reason' => $decisionReason !== '' ? $decisionReason : null,
+                ])->save();
+            }
+
+            if (class_exists('\App\Models\ActivityLog')) {
+                \App\Models\ActivityLog::create([
+                    'user_id' => Auth::id(),
+                    'action' => 'review_absence_reflection',
+                    'model' => 'AttendanceAbsenceReflectionRequest',
+                    'model_id' => $lockedRequest->id,
+                    'description' => "Absence reflection {$nextStatus}. "
+                        .($decisionReason !== '' ? "Reason: {$decisionReason}" : ''),
+                ]);
+            }
+        });
+
+        $successMessage = match ($nextStatus) {
+            'Pending Admin Approval' => 'Absence reflection forwarded for final admin approval.',
+            'Approved' => 'Absence reflection approved.',
+            'Denied by HR' => 'Absence reflection denied by HR.',
+            default => 'Absence reflection denied by admin.',
+        };
+
+        return back()->with('success', $successMessage);
+    }
+
+    private function validateCorrectionPunchOrder(
+        Attendance $attendance,
+        string $timeField,
+        string $time,
+        ?string $checkOutDate
+    ): void {
+        $attendanceDate = $attendance->attendance_date->toDateString();
+        $checkInTime = $timeField === 'check_in_time' ? $time : $attendance->check_in_time;
+        $checkOutTime = $timeField === 'check_out_time' ? $time : $attendance->check_out_time;
+        $resolvedCheckOutDate = $timeField === 'check_out_time'
+            ? $checkOutDate ?? $attendanceDate
+            : $checkOutDate ?? $attendance->check_out_date?->toDateString() ?? $attendanceDate;
+
+        if (
+            $checkInTime !== null
+            && $checkOutTime !== null
+            && $resolvedCheckOutDate === $attendanceDate
+            && $checkOutTime <= $checkInTime
+        ) {
+            throw ValidationException::withMessages([
+                'time' => 'Check-out must be after check-in. For overnight shifts, choose a later check-out date.',
+            ]);
+        }
     }
 
     private function attendanceReportFilters(Request $request): array

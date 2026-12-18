@@ -181,7 +181,7 @@ class HrAdminDtrAccessTest extends TestCase
             ->assertNotFound();
     }
 
-    public function test_hr_admin_can_fill_only_missing_punches_with_a_required_reason(): void
+    public function test_hr_admin_can_submit_missing_punch_requests_with_a_required_reason(): void
     {
         $role = Role::create([
             'name' => 'HR Admin',
@@ -220,15 +220,15 @@ class HrAdminDtrAccessTest extends TestCase
         $this->actingAs($user)
             ->get(route('admin.attendance.hr-admin', $filters))
             ->assertOk()
-            ->assertSee('Fill missing', false)
+            ->assertSee('Request fill', false)
             ->assertSee('data-time-field="check_out_time"', false)
             ->assertSee('data-time-field="check_in_time"', false)
             ->assertSee('id="missingPunchModal"', false)
             ->assertSee('name="reason"', false)
-            ->assertSee('placeholder="Required reason" required', false);
+            ->assertSee('placeholder="Required RFME" required', false);
 
         $this->actingAs($user)
-            ->post(route('admin.attendance.fill-missing', $attendance), [
+            ->post(route('admin.attendance.correction-requests.store', $attendance), [
                 'time_field' => 'check_out_time',
                 'time' => '15:59:59',
                 'check_out_date' => '2026-10-09',
@@ -244,77 +244,33 @@ class HrAdminDtrAccessTest extends TestCase
 
         $this->actingAs($user)
             ->from(route('admin.attendance.hr-admin', $filters))
-            ->post(route('admin.attendance.fill-missing', $attendance), [
+            ->post(route('admin.attendance.correction-requests.store', $attendance), [
                 'time_field' => 'check_out_time',
                 'time' => '15:59:59',
                 'check_out_date' => '2026-10-09',
                 'reason' => "Employee forgot to punch out.\nSupervisor confirmed the missed punch.",
             ])
             ->assertRedirect(route('admin.attendance.hr-admin', $filters))
-            ->assertSessionHas('success', 'Missing check-out time filled.');
+            ->assertSessionHas('success', 'Missing check-out punch submitted for admin approval.');
 
         $this->assertDatabaseHas('attendances', [
             'id' => $attendance->id,
             'check_in_time' => '08:00:00',
-            'check_out_time' => '15:59:59',
+            'check_out_time' => null,
             'source' => 'Attendance Reconciliation',
-            'notes' => "Original attendance note.\nHR attendance correction (check-out 15:59:59): Employee forgot to punch out.\nSupervisor confirmed the missed punch.",
+            'notes' => 'Original attendance note.',
+        ]);
+        $this->assertDatabaseHas('attendance_correction_requests', [
+            'attendance_id' => $attendance->id,
+            'time_field' => 'check_out_time',
+            'requested_time' => '15:59:59',
+            'status' => 'Pending',
         ]);
 
         $this->actingAs($user)
             ->get(route('admin.attendance.hr-admin', $filters))
             ->assertOk()
-            ->assertSee('Absence Reflection')
-            ->assertDontSee('<th>Time Correction Reason</th>', false)
-            ->assertSee('Reason: (Employee forgot to punch out.')
-            ->assertSee('Supervisor confirmed the missed punch.')
-            ->assertDontSee('Attendance Reconciliation')
-            ->assertDontSee('Original attendance note.');
-
-        $this->actingAs($user)
-            ->get(route('admin.attendance.receipt', array_merge($filters, ['scope' => 'single'])))
-            ->assertOk()
-            ->assertSee('Reason: (Employee forgot to punch out.')
-            ->assertSee('Supervisor confirmed the missed punch.')
-            ->assertDontSee('Attendance Reconciliation');
-
-        $this->actingAs($user)
-            ->from(route('admin.attendance.hr-admin', $filters))
-            ->post(route('admin.attendance.fill-missing', $attendance), [
-                'time_field' => 'check_out_time',
-                'time' => '16:30:00',
-                'check_out_date' => '2026-10-09',
-                'reason' => 'Trying to change the existing punch.',
-            ])
-            ->assertSessionHasErrors('check_out_time');
-
-        $this->assertDatabaseHas('attendances', [
-            'id' => $attendance->id,
-            'check_in_time' => '08:00:00',
-            'check_out_time' => '15:59:59',
-        ]);
-
-        $this->actingAs($user)
-            ->from(route('admin.attendance.hr-admin', $filters))
-            ->post(route('admin.attendance.fill-missing', $secondAttendance), [
-                'time_field' => 'check_in_time',
-                'time' => '08:15:00',
-                'reason' => 'Employee missed the morning punch.',
-            ])
-            ->assertSessionHas('success', 'Missing check-in time filled.');
-
-        $this->assertDatabaseHas('attendances', [
-            'id' => $secondAttendance->id,
-            'check_in_time' => '08:15:00',
-            'check_out_time' => '16:00:00',
-            'notes' => 'HR attendance correction (check-in 08:15:00): Employee missed the morning punch.',
-        ]);
-
-        $this->actingAs($user)
-            ->get(route('admin.attendance.hr-admin', $filters))
-            ->assertOk()
-            ->assertSee('ZKTeco')
-            ->assertDontSee('Attendance Reconciliation');
+            ->assertSee('Pending approval');
     }
 
     public function test_hr_admin_defaults_to_ten_rows_and_can_choose_page_sizes(): void
@@ -495,7 +451,7 @@ class HrAdminDtrAccessTest extends TestCase
         }
     }
 
-    public function test_hr_admin_calendar_marks_missing_past_weekdays_absent_and_leaves_weekends_empty(): void
+    public function test_hr_admin_calendar_marks_weekdays_absent_and_shows_weekend_rest_days_without_saving_them(): void
     {
         Carbon::setTestNow('2026-07-06 09:00:00');
 
@@ -528,8 +484,11 @@ class HrAdminDtrAccessTest extends TestCase
             ]))
             ->assertOk()
             ->assertSee('Daily Attendance Calendar')
-            ->assertSee('No saved records')
             ->assertSee('July 5, 2026')
+            ->assertSee('Jul 04, 2026')
+            ->assertSee('Jul 05, 2026')
+            ->assertSee('REST DAY')
+            ->assertSee('REST DAY: 1')
             ->assertSee('Absent: 1')
             ->assertSee('Present: 1');
 

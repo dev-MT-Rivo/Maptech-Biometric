@@ -67,14 +67,17 @@ For positions, `department` must match an existing department name. Blank codes,
 ### HR attendance and DTR
 
 The HR Admin DTR is available at `/admin/attendance/hr-admin` to Super Admins and HR Admins. It supports date, employee, and status filters, and printable DTRs for one or all employees. Deactivated employees and their attendance history are omitted from DTRs and attendance lists.
+Saturday and Sunday appear in employee, HR, and printed DTRs as **REST DAY** when no check-in or check-out is recorded. Weekend punches retain their attendance status; these display-only rest-day rows are not saved as attendance records.
 
-HR can fill a missing check-in or check-out, but cannot change a punch that already exists. A reason is required. It appears in the DTR Source column and on printed receipts as:
+HR can submit a request to fill a missing check-in or check-out, but cannot change a punch that already exists. Attendance remains unchanged until a Super Admin approves the request. Super Admins can approve or deny requests under **Admin > Attendance > Punch Requests**; denying requires a reason. HR can see pending or denied requests in the DTR and resubmit a denied request. On approval, the HR reason appears in the DTR Source column and on printed receipts as:
 
 ```text
 Reason: (submitted reason)
 ```
 
 When a correction reason is shown, the `Attendance Reconciliation` source label is hidden.
+
+Employees can submit a reflection from My Attendance for a past attendance record marked Absent. HR Admin reviews it first, then a Super Admin gives final approval. The reflection is saved to the attendance record only after final approval; denied requests leave it unchanged, and employees can see the status and decision reason.
 
 ## Initial ZKTeco and employee setup
 

@@ -75,12 +75,21 @@
             <div class="stat-icon" style="background:#f5f3ff; color:#8b5cf6;"><i class="fas fa-umbrella-beach"></i></div>
         </div>
     </div>
+    <div class="col-md-6 col-xl-3">
+        <div class="stat-card">
+            <div>
+                <div class="stat-label">REST DAY</div>
+                <div class="stat-value">{{ $totalRestDay }}</div>
+            </div>
+            <div class="stat-icon" style="background:#f3f4f6; color:#6b7280;"><i class="fas fa-bed"></i></div>
+        </div>
+    </div>
 </div>
 
 <div class="card">
     <div class="card-header d-flex justify-content-between align-items-center">
         <span><i class="fas fa-file-invoice me-2 text-muted"></i>Attendance Records</span>
-        <span class="badge bg-primary">Read Only</span>
+        <span class="badge bg-primary">Attendance is read-only; reflections require approval</span>
     </div>
     <div class="card-body p-0">
         <div class="px-3 pt-3 text-muted small"><strong>RFME</strong> = Reason For Manual Encoding</div>
@@ -119,7 +128,7 @@
                                         default => 'bg-secondary',
                                     };
                                 @endphp
-                                <span class="badge {{ $statusClass }}">{{ $attendance->status }}</span>
+                                <span class="badge {{ $statusClass }}">{{ $attendance->status === 'Rest Day' ? 'REST DAY' : $attendance->status }}</span>
                             </td>
                             <td>
                                 @foreach($timeCorrectionEntries as $entry)
@@ -130,10 +139,34 @@
                                 @endif
                             </td>
                             <td>
-                                @if($attendance->status === 'Absent')
-                                    {{ $attendance->absence_reflection ?: '—' }}
+                                @php
+                                    $latestReflectionRequest = $attendance->absenceReflectionRequests->sortByDesc('id')->first();
+                                @endphp
+                                @if($attendance->absence_reflection)
+                                    <div>{{ $attendance->absence_reflection }}</div>
                                 @else
-                                    {{ $attendance->absence_reflection ?: '—' }}
+                                    <span>{{ $attendance->status === 'Absent' ? 'No reflection on file' : '—' }}</span>
+                                @endif
+                                @if($latestReflectionRequest)
+                                    <span class="badge {{ in_array($latestReflectionRequest->status, ['Pending HR Approval', 'Pending Admin Approval'], true) ? 'bg-warning text-dark' : ($latestReflectionRequest->status === 'Approved' ? 'bg-success' : 'bg-danger') }} d-block mt-1">
+                                        {{ $latestReflectionRequest->status }}
+                                    </span>
+                                    @if($latestReflectionRequest->hr_decision_reason)
+                                        <small class="d-block text-muted">HR: {{ $latestReflectionRequest->hr_decision_reason }}</small>
+                                    @endif
+                                    @if($latestReflectionRequest->admin_decision_reason)
+                                        <small class="d-block text-muted">Admin: {{ $latestReflectionRequest->admin_decision_reason }}</small>
+                                    @endif
+                                @endif
+                                @if($attendance->status === 'Absent' && blank($attendance->absence_reflection) && ! in_array($latestReflectionRequest?->status, ['Pending HR Approval', 'Pending Admin Approval'], true))
+                                    <form method="POST" action="{{ route('employee.attendance.absence-reflections.store', $attendance) }}" class="no-print mt-2">
+                                        @csrf
+                                        <label class="visually-hidden" for="absence-reflection-{{ $attendance->id }}">Absence reflection</label>
+                                        <textarea id="absence-reflection-{{ $attendance->id }}" name="reflection" class="form-control form-control-sm mb-2" rows="3" maxlength="2000" required placeholder="Explain your absence"></textarea>
+                                        <button type="submit" class="btn btn-sm btn-outline-primary">
+                                            {{ $latestReflectionRequest ? 'Submit updated reflection' : 'Submit reflection' }}
+                                        </button>
+                                    </form>
                                 @endif
                             </td>
                         </tr>

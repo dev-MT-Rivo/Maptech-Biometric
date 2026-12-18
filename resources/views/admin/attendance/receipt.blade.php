@@ -426,7 +426,7 @@
                             <td>{{ $attendance->attendance_date?->format('M d, Y') ?? $date }}</td>
                             <td>{{ $attendance->check_in_time ? \Illuminate\Support\Carbon::parse($attendance->check_in_time)->format('h:i:s A') : '-' }}</td>
                             <td>{{ $attendance->check_out_time ? \Illuminate\Support\Carbon::parse($attendance->check_out_time)->format('h:i:s A') : '-' }}</td>
-                            <td>{{ $attendance->status }}</td>
+                            <td>{{ $attendance->status === 'Rest Day' ? 'REST DAY' : $attendance->status }}</td>
                             <td>
                                 @foreach($timeCorrectionEntries as $entry)
                                     <div class="small"><strong>{{ ucfirst($entry['field']) }}:</strong> {{ $entry['reason'] }}</div>

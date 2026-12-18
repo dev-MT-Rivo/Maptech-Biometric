@@ -844,10 +844,20 @@
                             <i class="fas fa-calendar-check"></i><span class="nav-text">Daily Attendance</span>
                         </a>
                     </li>
+                    <li class="nav-item">
+                        <a class="nav-link @if(request()->routeIs('admin.attendance.correction-requests.*')) active @endif" href="{{ route('admin.attendance.correction-requests.index') }}">
+                            <i class="fas fa-clipboard-check"></i><span class="nav-text">Punch Requests</span>
+                        </a>
+                    </li>
                     @endif
                     <li class="nav-item">
                         <a class="nav-link @if(request()->routeIs('admin.attendance.hr-admin')) active @endif" href="{{ route('admin.attendance.hr-admin') }}">
                             <i class="fas fa-file-lines"></i><span class="nav-text">HR Admin DTR</span>
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link @if(request()->routeIs('admin.attendance.absence-reflections.*')) active @endif" href="{{ route('admin.attendance.absence-reflections.index') }}">
+                            <i class="fas fa-clipboard-check"></i><span class="nav-text">Absence Reflections</span>
                         </a>
                     </li>
                     @if(auth()->user()->hasRole('Super Admin'))

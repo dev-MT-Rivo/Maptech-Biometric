@@ -16,6 +16,18 @@
                 @endif
                 <span class="d-block small">Live updates refresh every 30 seconds. Opening this report requests the latest 7 days from connected biometric devices.</span>
             </div>
+            @if(auth()->user()->hasRole('Super Admin'))
+                <a class="btn btn-outline-primary btn-sm mt-2" href="{{ route('admin.attendance.correction-requests.index') }}">
+                    <i class="fas fa-clipboard-check me-1"></i> Review missing-punch requests
+                </a>
+                <a class="btn btn-outline-primary btn-sm mt-2" href="{{ route('admin.attendance.absence-reflections.index') }}">
+                    <i class="fas fa-clipboard-check me-1"></i> Review absence reflections
+                </a>
+            @elseif(auth()->user()->hasRole('HR Admin'))
+                <a class="btn btn-outline-primary btn-sm mt-2" href="{{ route('admin.attendance.absence-reflections.index') }}">
+                    <i class="fas fa-clipboard-check me-1"></i> Review absence reflections
+                </a>
+            @endif
         </div>
         <div class="col-12 col-xl-8 mt-0">
             <form method="GET" action="{{ route('admin.attendance.hr-admin') }}" class="attendance-toolbar" data-auto-submit-on-change>
@@ -38,6 +50,7 @@
                         <option value="Half Day" @selected($status === 'Half Day')>Half Day</option>
                         <option value="Absent" @selected($status === 'Absent')>Absent</option>
                         <option value="Leave" @selected($status === 'Leave')>On Leave</option>
+                        <option value="Rest Day" @selected($status === 'Rest Day')>REST DAY</option>
                     </select>
                     <div class="d-flex align-items-center gap-2">
                         <label for="attendance-per-page" class="form-label mb-0 small">Rows</label>
@@ -135,6 +148,10 @@
                     <div class="report-value">{{ $absentCount }}</div>
                 </div>
                 <div class="report-block">
+                    <div class="report-label">REST DAY</div>
+                    <div class="report-value">{{ $restDayCount }}</div>
+                </div>
+                <div class="report-block">
                     <div class="report-label">Report Date</div>
                     <div class="report-value">{{ \Illuminate\Support\Carbon::parse($dateFrom)->format('M d, Y') }} - {{ \Illuminate\Support\Carbon::parse($dateTo)->format('M d, Y') }}</div>
                 </div>
@@ -146,7 +163,7 @@
         </div>
     </div>
 
-    <div class="row row-cols-1 row-cols-sm-2 row-cols-xl-8 g-3 mb-4 no-print">
+    <div class="row row-cols-1 row-cols-sm-2 row-cols-xl-9 g-3 mb-4 no-print">
         <div class="col">
             <div class="card p-3 h-100 hr-summary-card">
                 <div class="text-muted">Attendance Records</div>
@@ -191,6 +208,12 @@
         </div>
         <div class="col">
             <div class="card p-3 h-100 hr-summary-card">
+                <div class="text-muted">REST DAY</div>
+                <h3 class="mb-0">{{ $restDayCount }}</h3>
+            </div>
+        </div>
+        <div class="col">
+            <div class="card p-3 h-100 hr-summary-card">
                 <div class="text-muted">Other</div>
                 <h3 class="mb-0">{{ $otherCount }}</h3>
             </div>
@@ -200,7 +223,7 @@
     <section class="card mb-4 attendance-calendar" aria-labelledby="attendance-calendar-heading">
         <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
             <h2 id="attendance-calendar-heading" class="h5 mb-0">Daily Attendance Calendar</h2>
-            <span class="text-muted small">Missing active employees are marked absent on completed weekdays. Existing attendance and leave records are preserved; weekends and today are not auto-marked absent.</span>
+            <span class="text-muted small">Missing active employees are marked absent on completed weekdays. Weekends show REST DAY unless punches were recorded; rest-day rows are not saved as attendance.</span>
         </div>
         <div class="card-body">
             <div class="attendance-calendar-grid">
@@ -214,15 +237,15 @@
 
                 @foreach($calendarDays as $calendarDay)
                     <article class="attendance-calendar-day {{ $calendarDay['total'] === 0 ? 'attendance-calendar-day-no-records' : '' }}"
-                             aria-label="{{ $calendarDay['date']->format('l, F j, Y') }}: {{ $calendarDay['total'] }} saved attendance {{ \Illuminate\Support\Str::plural('record', $calendarDay['total']) }}">
+                             aria-label="{{ $calendarDay['date']->format('l, F j, Y') }}: {{ $calendarDay['total'] }} DTR {{ \Illuminate\Support\Str::plural('row', $calendarDay['total']) }}">
                         <div class="attendance-calendar-date">
                             <span>{{ $calendarDay['date']->format('j') }}</span>
                             <small>{{ $calendarDay['date']->format('M') }}</small>
                         </div>
                         @if($calendarDay['total'] > 0)
-                            <div class="attendance-calendar-total">{{ $calendarDay['total'] }} {{ \Illuminate\Support\Str::plural('record', $calendarDay['total']) }}</div>
+                            <div class="attendance-calendar-total">{{ $calendarDay['total'] }} {{ \Illuminate\Support\Str::plural('DTR row', $calendarDay['total']) }}</div>
                             <div class="attendance-calendar-statuses">
-                                @foreach(['present' => 'Present', 'late' => 'Late', 'overtime' => 'OT', 'undertime' => 'Undertime', 'leave' => 'Leave', 'absent' => 'Absent', 'other' => 'Other'] as $statusKey => $statusLabel)
+                                @foreach(['present' => 'Present', 'late' => 'Late', 'overtime' => 'OT', 'undertime' => 'Undertime', 'leave' => 'Leave', 'absent' => 'Absent', 'rest_day' => 'REST DAY', 'other' => 'Other'] as $statusKey => $statusLabel)
                                     @if($calendarDay[$statusKey] > 0)
                                         <span>{{ $statusLabel }}: {{ $calendarDay[$statusKey] }}</span>
                                     @endif
@@ -268,12 +291,20 @@
                     @forelse($attendances as $attendance)
                         @php
                             $timeCorrectionEntries = $attendance->timeCorrectionEntries();
+                            $checkInCorrectionRequest = $attendance->correctionRequests
+                                ->where('time_field', 'check_in_time')
+                                ->sortByDesc('id')
+                                ->first();
+                            $checkOutCorrectionRequest = $attendance->correctionRequests
+                                ->where('time_field', 'check_out_time')
+                                ->sortByDesc('id')
+                                ->first();
                             $showAttendanceSource = $timeCorrectionEntries === []
                                 || $attendance->source !== 'Attendance Reconciliation';
                         @endphp
                         <tr
                             class="{{ $attendance->status === 'Overtime' ? 'ot-row' : '' }}"
-                            id="attendance-{{ $attendance->id }}"
+                            id="{{ $attendance->id ? 'attendance-'.$attendance->id : 'rest-day-'.$attendance->employee_id.'-'.$attendance->attendance_date?->format('Ymd') }}"
                             data-attendance-id="{{ $attendance->id }}"
                         >
                             <td>
@@ -286,31 +317,51 @@
                             <td>
                                 {{ $attendance->check_in_time ? \Illuminate\Support\Carbon::parse($attendance->check_in_time)->format('h:i:s A') : '-' }}
                                 @if(blank($attendance->check_in_time))
-                                    <button
-                                        type="button"
-                                        class="btn btn-sm btn-outline-primary mt-1"
-                                        data-bs-toggle="modal"
-                                        data-bs-target="#missingPunchModal"
-                                        data-action="{{ route('admin.attendance.fill-missing', $attendance) }}"
-                                        data-time-field="check_in_time">
-                                        Fill missing
-                                    </button>
+                                    @if($checkInCorrectionRequest?->status === 'Pending')
+                                        <span class="badge bg-warning text-dark d-block mt-1">Pending approval</span>
+                                    @elseif($checkInCorrectionRequest?->status === 'Denied')
+                                        <span class="badge bg-danger d-block mt-1" title="{{ $checkInCorrectionRequest->decision_reason }}">Request denied</span>
+                                        @if($checkInCorrectionRequest->decision_reason)
+                                            <small class="d-block text-muted">{{ $checkInCorrectionRequest->decision_reason }}</small>
+                                        @endif
+                                    @endif
+                                    @if($attendance->status !== 'Rest Day' && auth()->user()->hasRole('HR Admin') && $checkInCorrectionRequest?->status !== 'Pending')
+                                        <button
+                                            type="button"
+                                            class="btn btn-sm btn-outline-primary mt-1"
+                                            data-bs-toggle="modal"
+                                            data-bs-target="#missingPunchModal"
+                                            data-action="{{ route('admin.attendance.correction-requests.store', $attendance) }}"
+                                            data-time-field="check_in_time">
+                                            Request fill
+                                        </button>
+                                    @endif
                                 @endif
                             </td>
                             <td>{{ $attendance->check_out_time ? ($attendance->check_out_date?->format('M d, Y') ?? $attendance->attendance_date?->format('M d, Y') ?? '-') : '-' }}</td>
                             <td>
                                 {{ $attendance->check_out_time ? \Illuminate\Support\Carbon::parse($attendance->check_out_time)->format('h:i:s A') : '-' }}
                                 @if(blank($attendance->check_out_time))
-                                    <button
-                                        type="button"
-                                        class="btn btn-sm btn-outline-primary mt-1"
-                                        data-bs-toggle="modal"
-                                        data-bs-target="#missingPunchModal"
-                                        data-action="{{ route('admin.attendance.fill-missing', $attendance) }}"
-                                        data-time-field="check_out_time"
-                                        data-check-out-date="{{ $attendance->check_out_date?->toDateString() ?? $attendance->attendance_date?->toDateString() }}">
-                                        Fill missing
-                                    </button>
+                                    @if($checkOutCorrectionRequest?->status === 'Pending')
+                                        <span class="badge bg-warning text-dark d-block mt-1">Pending approval</span>
+                                    @elseif($checkOutCorrectionRequest?->status === 'Denied')
+                                        <span class="badge bg-danger d-block mt-1" title="{{ $checkOutCorrectionRequest->decision_reason }}">Request denied</span>
+                                        @if($checkOutCorrectionRequest->decision_reason)
+                                            <small class="d-block text-muted">{{ $checkOutCorrectionRequest->decision_reason }}</small>
+                                        @endif
+                                    @endif
+                                    @if($attendance->status !== 'Rest Day' && auth()->user()->hasRole('HR Admin') && $checkOutCorrectionRequest?->status !== 'Pending')
+                                        <button
+                                            type="button"
+                                            class="btn btn-sm btn-outline-primary mt-1"
+                                            data-bs-toggle="modal"
+                                            data-bs-target="#missingPunchModal"
+                                            data-action="{{ route('admin.attendance.correction-requests.store', $attendance) }}"
+                                            data-time-field="check_out_time"
+                                            data-check-out-date="{{ $attendance->check_out_date?->toDateString() ?? $attendance->attendance_date?->toDateString() }}">
+                                            Request fill
+                                        </button>
+                                    @endif
                                 @endif
                             </td>
                             <td class="status-cell">
@@ -332,7 +383,7 @@
                                     </form>
                                 @else
                                                     <span class="badge {{ $attendance->status === 'Present' ? 'bg-success' : ($attendance->status === 'Late' ? 'bg-warning text-dark' : ($attendance->status === 'Undertime' ? 'bg-danger' : ($attendance->status === 'Overtime' ? 'bg-overtime' : 'bg-secondary'))) }}">
-                                        {{ $attendance->status }}
+                                                        {{ $attendance->status === 'Rest Day' ? 'REST DAY' : $attendance->status }}
                                     </span>
                                 @endif
                             </td>
@@ -427,7 +478,7 @@
         <div class="modal-dialog modal-dialog-centered">
             <div class="modal-content">
                 <div class="modal-header">
-                    <h2 class="modal-title fs-5" id="missingPunchModalLabel">Fill Missing Attendance Punch</h2>
+                    <h2 class="modal-title fs-5" id="missingPunchModalLabel">Request Missing Attendance Punch</h2>
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
                 <form id="missingPunchForm" method="POST">
@@ -452,7 +503,7 @@
                     </div>
                     <div class="modal-footer">
                         <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
-                        <button type="submit" class="btn btn-primary">Save punch</button>
+                        <button type="submit" class="btn btn-primary">Submit for approval</button>
                     </div>
                 </form>
             </div>
