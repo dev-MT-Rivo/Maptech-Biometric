@@ -279,6 +279,7 @@
                         <th>Check-out Date</th>
                         <th>Check Out</th>
                         <th>Status</th>
+                        <th>No. of Hours Undertime</th>
                         <th class="ot-review-col">OT Review</th>
                         <th class="attendance-source">
                             <span class="attendance-source-screen">Source</span>
@@ -387,6 +388,7 @@
                                     </span>
                                 @endif
                             </td>
+                            <td>{{ $attendance->lateUndertimeDuration() }}</td>
                             <td class="ot-review-col">
                                 @if($attendance->status === 'Overtime')
                                     @php
@@ -460,7 +462,7 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="10" class="text-center text-muted py-4">No attendance records found for the selected filters.</td>
+                            <td colspan="11" class="text-center text-muted py-4">No attendance records found for the selected filters.</td>
                         </tr>
                     @endforelse
                 </tbody>
@@ -525,6 +527,7 @@
                             <th>Employee ID</th>
                             <th>Overtime In</th>
                             <th>Overtime Out</th>
+                            <th>Overtime Duration (H.MM)</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -535,6 +538,7 @@
                                 <td>{{ $punches['employee_id'] ?? '—' }}</td>
                                 <td>{{ $punches['overtime_in'] ?: '—' }}</td>
                                 <td>{{ $punches['overtime_out'] ?: '—' }}</td>
+                                <td>{{ $punches['overtime_duration'] ?? '—' }}</td>
                             </tr>
                         @endforeach
                     </tbody>
@@ -1068,12 +1072,12 @@
 
     @media (min-width: 768px) and (max-width: 1599.98px) {
         .attendance-table-scroll {
-            overflow-x: hidden;
+            overflow-x: auto;
         }
 
         .hr-attendance-table {
             width: 100%;
-            min-width: 0;
+            min-width: 1500px;
             table-layout: fixed;
         }
 
@@ -1120,25 +1124,25 @@
 
         .hr-attendance-table th:nth-child(8),
         .hr-attendance-table td:nth-child(8) {
-            width: 18%;
+            width: 7%;
             min-width: 0;
         }
 
         .hr-attendance-table th:nth-child(9),
         .hr-attendance-table td:nth-child(9) {
-            width: 7%;
+            width: 18%;
             min-width: 0;
         }
 
         .hr-attendance-table th:nth-child(10),
         .hr-attendance-table td:nth-child(10) {
-            width: 8%;
+            width: 7%;
             min-width: 0;
         }
 
         .hr-attendance-table th:nth-child(11),
         .hr-attendance-table td:nth-child(11) {
-            width: 7%;
+            width: 8%;
             min-width: 0;
         }
 
@@ -1153,7 +1157,9 @@
         .hr-attendance-table th:nth-child(9),
         .hr-attendance-table td:nth-child(9),
         .hr-attendance-table th:nth-child(10),
-        .hr-attendance-table td:nth-child(10) {
+        .hr-attendance-table td:nth-child(10),
+        .hr-attendance-table th:nth-child(11),
+        .hr-attendance-table td:nth-child(11) {
             padding-left: .3rem;
             padding-right: .3rem;
             white-space: normal;
@@ -1215,12 +1221,12 @@
 
     @media (min-width: 1600px) {
         .attendance-table-scroll {
-            overflow-x: hidden;
+            overflow-x: auto;
         }
 
         .hr-attendance-table {
             width: 100%;
-            min-width: 0;
+            min-width: 1500px;
             table-layout: fixed;
         }
 
@@ -1270,22 +1276,22 @@
 
         .hr-attendance-table th:nth-child(8),
         .hr-attendance-table td:nth-child(8) {
-            width: 14%;
+            width: 8%;
         }
 
         .hr-attendance-table th:nth-child(9),
         .hr-attendance-table td:nth-child(9) {
-            width: 8%;
+            width: 14%;
         }
 
         .hr-attendance-table th:nth-child(10),
         .hr-attendance-table td:nth-child(10) {
-            width: 11%;
+            width: 8%;
         }
 
         .hr-attendance-table th:nth-child(11),
         .hr-attendance-table td:nth-child(11) {
-            width: 4%;
+            width: 7%;
         }
 
         .hr-attendance-table .employee-name {

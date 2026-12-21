@@ -78,6 +78,45 @@ class Attendance extends Model
             ->all();
     }
 
+    public function lateUndertimeDuration(): string
+    {
+        $lateMinutes = self::minutesAfterScheduledTime($this->check_in_time, '08:00');
+        $isOvernightCheckout = $this->attendance_date
+            && $this->check_out_date
+            && ! $this->attendance_date->isSameDay($this->check_out_date);
+        $undertimeMinutes = $isOvernightCheckout
+            ? 0
+            : self::minutesBeforeScheduledTime($this->check_out_time, '17:00');
+        $totalMinutes = $lateMinutes + $undertimeMinutes;
+
+        return sprintf('%d.%02d', intdiv($totalMinutes, 60), $totalMinutes % 60);
+    }
+
+    private static function minutesAfterScheduledTime(?string $time, string $scheduledTime): int
+    {
+        if (blank($time)) {
+            return 0;
+        }
+
+        return max(0, self::minutesSinceMidnight($time) - self::minutesSinceMidnight($scheduledTime));
+    }
+
+    private static function minutesBeforeScheduledTime(?string $time, string $scheduledTime): int
+    {
+        if (blank($time)) {
+            return 0;
+        }
+
+        return max(0, self::minutesSinceMidnight($scheduledTime) - self::minutesSinceMidnight($time));
+    }
+
+    private static function minutesSinceMidnight(string $time): int
+    {
+        $parsedTime = Carbon::parse($time);
+
+        return ((int) $parsedTime->format('H') * 60) + (int) $parsedTime->format('i');
+    }
+
     public static function isOvertimeCheckout(?string $checkOutTime): bool
     {
         if (empty($checkOutTime)) {

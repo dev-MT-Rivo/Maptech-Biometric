@@ -382,21 +382,23 @@
             <table class="table table-bordered report-table mb-0">
                 <colgroup>
                     @if(($scope ?? 'single') === 'all')
-                        <col style="width: 16%">
-                        <col style="width: 12%">
-                        <col style="width: 10%">
+                        <col style="width: 15%">
+                        <col style="width: 11%">
                         <col style="width: 9%">
                         <col style="width: 8%">
-                        <col style="width: 12%">
-                        <col style="width: 14%">
+                        <col style="width: 7%">
+                        <col style="width: 10%">
+                        <col style="width: 8%">
+                        <col style="width: 13%">
                         <col style="width: 19%">
                     @else
-                        <col style="width: 13%">
                         <col style="width: 12%">
-                        <col style="width: 13%">
+                        <col style="width: 11%">
                         <col style="width: 12%">
-                        <col style="width: 15%">
-                        <col style="width: 26%">
+                        <col style="width: 11%">
+                        <col style="width: 8%">
+                        <col style="width: 17%">
+                        <col style="width: 29%">
                     @endif
                 </colgroup>
                 <thead>
@@ -409,6 +411,7 @@
                         <th>Check In</th>
                         <th>Check Out</th>
                         <th>Status</th>
+                        <th>No. of Hours Undertime</th>
                         <th>RFME</th>
                         <th>Absence Reflection</th>
                     </tr>
@@ -427,6 +430,7 @@
                             <td>{{ $attendance->check_in_time ? \Illuminate\Support\Carbon::parse($attendance->check_in_time)->format('h:i:s A') : '-' }}</td>
                             <td>{{ $attendance->check_out_time ? \Illuminate\Support\Carbon::parse($attendance->check_out_time)->format('h:i:s A') : '-' }}</td>
                             <td>{{ $attendance->status }}</td>
+                            <td>{{ $attendance->lateUndertimeDuration() }}</td>
                             <td>
                                 @foreach($timeCorrectionEntries as $entry)
                                     <div class="small"><strong>{{ ucfirst($entry['field']) }}:</strong> {{ $entry['reason'] }}</div>
@@ -441,7 +445,7 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="{{ (($scope ?? 'single') === 'all') ? 8 : 6 }}" class="text-center text-muted py-4">
+                            <td colspan="{{ (($scope ?? 'single') === 'all') ? 9 : 7 }}" class="text-center text-muted py-4">
                                 @if(($scope ?? 'single') === 'all')
                                     No attendance found for all employees in the selected date range.
                                 @else
@@ -469,6 +473,7 @@
                             @endif
                             <th>Overtime In</th>
                             <th>Overtime Out</th>
+                            <th>Overtime Duration (H.MM)</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -481,6 +486,7 @@
                                 @endif
                                 <td>{{ $punches['overtime_in'] ?: '-' }}</td>
                                 <td>{{ $punches['overtime_out'] ?: '-' }}</td>
+                                <td>{{ $punches['overtime_duration'] ?? '-' }}</td>
                             </tr>
                         @endforeach
                     </tbody>

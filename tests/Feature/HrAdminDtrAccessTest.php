@@ -95,17 +95,92 @@ class HrAdminDtrAccessTest extends TestCase
             ->assertSee('Overtime Punches')
             ->assertSee('Overtime In')
             ->assertSee('Overtime Out')
+            ->assertSee('Overtime Duration (H.MM)')
             ->assertSee('08:00:00 AM')
             ->assertSee('04:00:00 PM')
             ->assertSee('04:30:00 PM')
-            ->assertSee('06:00:00 PM');
+            ->assertSee('06:00:00 PM')
+            ->assertSee('1.30');
 
         $this->actingAs($user)
             ->get(route('admin.attendance.receipt', array_merge($filters, ['scope' => 'single'])))
             ->assertOk()
             ->assertSee('Overtime Punches')
             ->assertSee('04:30:00 PM')
-            ->assertSee('06:00:00 PM');
+            ->assertSee('06:00:00 PM')
+            ->assertSee('Overtime Duration (H.MM)')
+            ->assertSee('1.30');
+    }
+
+    public function test_dtr_shows_late_and_undertime_duration_in_hours_and_minutes(): void
+    {
+        $role = Role::create(['name' => 'HR Admin', 'permissions' => []]);
+        $user = User::factory()->create(['role_id' => $role->id]);
+        $lateAndUndertimeEmployee = Employee::create([
+            'user_id' => User::factory()->create()->id,
+            'employee_id' => 'EMP-LATE-UNDERTIME',
+            'first_name' => 'Late',
+            'last_name' => 'Undertime',
+            'email' => 'late-undertime@example.test',
+            'joining_date' => '2026-01-01',
+        ]);
+        $overnightEmployee = Employee::create([
+            'user_id' => User::factory()->create()->id,
+            'employee_id' => 'EMP-OVERNIGHT-CHECKOUT',
+            'first_name' => 'Overnight',
+            'last_name' => 'Checkout',
+            'email' => 'overnight-checkout@example.test',
+            'joining_date' => '2026-01-01',
+        ]);
+
+        $lateAndUndertime = Attendance::create([
+            'employee_id' => $lateAndUndertimeEmployee->id,
+            'attendance_date' => '2026-10-12',
+            'check_in_time' => '08:30:00',
+            'check_out_time' => '16:00:00',
+            'status' => 'Undertime',
+            'source' => 'Test',
+        ]);
+        $overnightCheckout = Attendance::create([
+            'employee_id' => $overnightEmployee->id,
+            'attendance_date' => '2026-10-12',
+            'check_out_date' => '2026-10-13',
+            'check_in_time' => '08:00:00',
+            'check_out_time' => '06:00:00',
+            'status' => 'Present',
+            'source' => 'Test',
+        ]);
+
+        $this->assertSame('1.30', $lateAndUndertime->lateUndertimeDuration());
+        $this->assertSame('0.00', $overnightCheckout->lateUndertimeDuration());
+
+        $filters = [
+            'date_from' => '2026-10-12',
+            'date_to' => '2026-10-12',
+        ];
+
+        $this->actingAs($user)
+            ->get(route('admin.attendance.hr-admin', $filters))
+            ->assertOk()
+            ->assertSee('No. of Hours Undertime')
+            ->assertSee('1.30')
+            ->assertSee('0.00');
+
+        $this->actingAs($user)
+            ->get(route('admin.attendance.receipt', array_merge($filters, ['scope' => 'all'])))
+            ->assertOk()
+            ->assertSee('No. of Hours Undertime')
+            ->assertSee('1.30')
+            ->assertSee('0.00');
+
+        $superAdminRole = Role::create(['name' => 'Super Admin', 'permissions' => []]);
+        $superAdmin = User::factory()->create(['role_id' => $superAdminRole->id]);
+        $this->actingAs($superAdmin)
+            ->get(route('admin.attendance.index', ['date' => '2026-10-12']))
+            ->assertOk()
+            ->assertSee('No. of Hours Undertime')
+            ->assertSee('1.30')
+            ->assertSee('0.00');
     }
 
     public function test_deactivated_employees_are_excluded_from_attendance_dtr_and_printed_receipt(): void

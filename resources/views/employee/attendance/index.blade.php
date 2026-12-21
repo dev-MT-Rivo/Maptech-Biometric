@@ -102,6 +102,7 @@
                         <th>Check-out Date</th>
                         <th>Check Out</th>
                         <th>Status</th>
+                        <th>No. of Hours Undertime</th>
                         <th>RFME</th>
                         <th>Absence Reflection</th>
                     </tr>
@@ -130,6 +131,7 @@
                                 @endphp
                                 <span class="badge {{ $statusClass }}">{{ $attendance->status }}</span>
                             </td>
+                            <td>{{ $attendance->lateUndertimeDuration() }}</td>
                             <td>
                                 @foreach($timeCorrectionEntries as $entry)
                                     <div class="small"><strong>{{ ucfirst($entry['field']) }}:</strong> {{ $entry['reason'] }}</div>
@@ -174,7 +176,7 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="7" class="text-center text-muted py-4">No attendance records found in the selected date range.</td>
+                            <td colspan="8" class="text-center text-muted py-4">No attendance records found in the selected date range.</td>
                         </tr>
                     @endforelse
                 </tbody>
@@ -186,7 +188,7 @@
 <style>
     @media print {
         @page {
-            size: A4 portrait;
+            size: landscape;
             margin: 12mm;
         }
 
@@ -289,9 +291,11 @@
         .print-table th:nth-child(5),
         .print-table td:nth-child(5) { width: 10%; }
         .print-table th:nth-child(6),
-        .print-table td:nth-child(6) { width: 15%; }
+        .print-table td:nth-child(6) { width: 9%; }
         .print-table th:nth-child(7),
-        .print-table td:nth-child(7) { width: 43%; }
+        .print-table td:nth-child(7) { width: 15%; }
+        .print-table th:nth-child(8),
+        .print-table td:nth-child(8) { width: 34%; }
 
         .badge {
             color: #111827 !important;

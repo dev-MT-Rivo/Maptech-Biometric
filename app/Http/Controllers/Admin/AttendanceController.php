@@ -317,6 +317,22 @@ class AttendanceController extends Controller
             ->groupBy(fn ($log) => $log->employee_id.'|'.$log->occurred_at->toDateString())
             ->map(function ($logs) {
                 $firstLog = $logs->first();
+                $overtimeIn = null;
+                $overtimeMinutes = 0;
+                $hasCompleteOvertimePair = false;
+
+                foreach ($logs as $log) {
+                    if ((string) $log->status_code === '4') {
+                        $overtimeIn = $log->occurred_at;
+                    } elseif ((string) $log->status_code === '5' && $overtimeIn !== null) {
+                        $overtimeMinutes += max(
+                            0,
+                            intdiv($log->occurred_at->getTimestamp() - $overtimeIn->getTimestamp(), 60)
+                        );
+                        $overtimeIn = null;
+                        $hasCompleteOvertimePair = true;
+                    }
+                }
 
                 return [
                     'employee' => $firstLog->employee,
@@ -330,6 +346,9 @@ class AttendanceController extends Controller
                         ->where('status_code', '5')
                         ->map(fn ($log) => $log->occurred_at->format('h:i:s A'))
                         ->implode(', '),
+                    'overtime_duration' => $hasCompleteOvertimePair
+                        ? sprintf('%d.%02d', intdiv($overtimeMinutes, 60), $overtimeMinutes % 60)
+                        : null,
                 ];
             })
             ->values();

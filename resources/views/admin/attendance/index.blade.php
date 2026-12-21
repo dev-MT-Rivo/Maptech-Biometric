@@ -139,6 +139,7 @@
                                 <th>Check-out Date</th>
                                 <th>Check Out</th>
                                 <th>Status</th>
+                                <th>No. of Hours Undertime</th>
                                 <th>Absence Reflection</th>
                                 <th>Actions</th>
                             </tr>
@@ -167,6 +168,7 @@
                                             {{ $attendance->status }}
                                         </span>
                                     </td>
+                                    <td>{{ $attendance->lateUndertimeDuration() }}</td>
                                     <td>
                                         @if($attendance->status === 'Absent')
                                             <div>{{ $attendance->absence_reflection ?: 'Not submitted' }}</div>
@@ -197,7 +199,7 @@
                                 </tr>
                             @empty
                                 <tr>
-                                    <td colspan="9" class="text-center text-muted py-4">No attendance records found for this date.</td>
+                                    <td colspan="10" class="text-center text-muted py-4">No attendance records found for this date.</td>
                                 </tr>
                             @endforelse
                         </tbody>
