@@ -127,6 +127,8 @@ Route::middleware(['auth', EnsureUserIsActive::class, EnsurePasswordChanged::cla
     Route::middleware('role:HR Admin')->group(function () {
         Route::post('attendance/{attendance}/correction-requests', [AttendanceController::class, 'submitCorrectionRequest'])
             ->name('attendance.correction-requests.store');
+        Route::post('attendance/{attendance}/overtime-hr-review', [AttendanceController::class, 'reviewOvertimeByHr'])
+            ->name('attendance.overtime-hr-review');
         Route::post('attendance/absence-reflections/{reflectionRequest}/hr-review', [AttendanceController::class, 'reviewAbsenceReflectionByHr'])
             ->name('attendance.absence-reflections.hr-review');
     });

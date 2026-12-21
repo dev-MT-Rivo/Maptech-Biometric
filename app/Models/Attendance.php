@@ -20,6 +20,10 @@ class Attendance extends Model
         'notes',
         'absence_reflection',
         'overtime_reason',
+        'overtime_hr_approval_status',
+        'overtime_hr_approval_reason',
+        'overtime_hr_approved_by',
+        'overtime_hr_approved_at',
         'overtime_approval_status',
         'overtime_approval_reason',
         'overtime_approved_by',
@@ -29,6 +33,7 @@ class Attendance extends Model
     protected $casts = [
         'attendance_date' => 'date',
         'check_out_date' => 'date',
+        'overtime_hr_approved_at' => 'datetime',
         'overtime_approved_at' => 'datetime',
     ];
 
@@ -50,6 +55,29 @@ class Attendance extends Model
     public function overtimeApprovedBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'overtime_approved_by');
+    }
+
+    public function overtimeHrApprovedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'overtime_hr_approved_by');
+    }
+
+    public function overtimeHrApprovalLabel(): string
+    {
+        return $this->overtime_hr_approval_status
+            ?? (in_array($this->overtime_approval_status, ['Approved', 'Rejected'], true) ? 'Not recorded' : 'Pending');
+    }
+
+    public function overtimeAdminApprovalLabel(): string
+    {
+        return $this->overtime_approval_status ?? 'Pending';
+    }
+
+    public function hasOvertimeApproval(): bool
+    {
+        return $this->status === 'Overtime'
+            || filled($this->overtime_hr_approval_status)
+            || filled($this->overtime_approval_status);
     }
 
     public function timeCorrectionReasons(): array
@@ -137,6 +165,7 @@ class Attendance extends Model
         if (
             $this->status !== 'Overtime'
             || $this->overtime_reason !== 'Auto-detected from checkout time.'
+            || ! in_array($this->overtime_hr_approval_status, [null, 'Pending'], true)
             || ! in_array($this->overtime_approval_status, [null, 'Pending'], true)
             || self::isOvertimeCheckout($this->check_out_time)
         ) {
@@ -149,6 +178,10 @@ class Attendance extends Model
             $this->attendance_date?->toDateString(),
             $this->check_out_date?->toDateString()
         );
+        $this->overtime_hr_approval_status = null;
+        $this->overtime_hr_approval_reason = null;
+        $this->overtime_hr_approved_by = null;
+        $this->overtime_hr_approved_at = null;
         $this->overtime_approval_status = null;
         $this->overtime_reason = null;
 

@@ -338,10 +338,14 @@ class IclockController extends Controller
             }
             if (
                 ! in_array($attendance->status, ['Absent', 'Leave'], true)
+                && $attendance->overtime_hr_approval_status !== 'Rejected'
                 && $attendance->overtime_approval_status !== 'Rejected'
                 && Attendance::isOvertimeCheckout($attendance->check_out_time)
             ) {
                 $attendance->status = 'Overtime';
+                if (empty($attendance->overtime_hr_approval_status)) {
+                    $attendance->overtime_hr_approval_status = 'Pending';
+                }
                 if (empty($attendance->overtime_approval_status)) {
                     $attendance->overtime_approval_status = 'Pending';
                 }
@@ -390,10 +394,14 @@ class IclockController extends Controller
                 }
                 if (
                     ! in_array($attendance->status, ['Absent', 'Leave'], true)
+                    && $attendance->overtime_hr_approval_status !== 'Rejected'
                     && $attendance->overtime_approval_status !== 'Rejected'
                     && Attendance::isOvertimeCheckout($attendance->check_out_time)
                 ) {
                     $attendance->status = 'Overtime';
+                    if (empty($attendance->overtime_hr_approval_status)) {
+                        $attendance->overtime_hr_approval_status = 'Pending';
+                    }
                     if (empty($attendance->overtime_approval_status)) {
                         $attendance->overtime_approval_status = 'Pending';
                     }

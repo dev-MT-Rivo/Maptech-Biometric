@@ -96,20 +96,89 @@ class HrAdminDtrAccessTest extends TestCase
             ->assertSee('Overtime In')
             ->assertSee('Overtime Out')
             ->assertSee('Overtime Duration (H.MM)')
+            ->assertSee('HR Approval')
+            ->assertSee('Admin Approval')
+            ->assertSee('Pending')
             ->assertSee('08:00:00 AM')
             ->assertSee('04:00:00 PM')
             ->assertSee('04:30:00 PM')
             ->assertSee('06:00:00 PM')
             ->assertSee('1.30');
 
-        $this->actingAs($user)
+        $receiptResponse = $this->actingAs($user)
             ->get(route('admin.attendance.receipt', array_merge($filters, ['scope' => 'single'])))
             ->assertOk()
             ->assertSee('Overtime Punches')
             ->assertSee('04:30:00 PM')
             ->assertSee('06:00:00 PM')
             ->assertSee('Overtime Duration (H.MM)')
+            ->assertSee('HR Approval')
+            ->assertSee('Admin Approval')
+            ->assertSee('Pending')
             ->assertSee('1.30');
+
+        $receiptContent = $receiptResponse->getContent();
+        $this->assertLessThan(
+            strpos($receiptContent, 'Overtime Punches'),
+            strpos($receiptContent, 'Attendance Detail')
+        );
+    }
+
+    public function test_regular_punches_do_not_show_overtime_approval_fields(): void
+    {
+        $role = Role::create(['name' => 'HR Admin', 'permissions' => []]);
+        $user = User::factory()->create(['role_id' => $role->id]);
+        $employee = Employee::create([
+            'user_id' => User::factory()->create()->id,
+            'employee_id' => 'EMP-REGULAR-APPROVALS',
+            'first_name' => 'Regular',
+            'last_name' => 'Employee',
+            'email' => 'regular-approvals@example.test',
+            'joining_date' => '2026-01-01',
+        ]);
+        Attendance::create([
+            'employee_id' => $employee->id,
+            'attendance_date' => '2026-10-12',
+            'check_in_time' => '08:00:00',
+            'check_out_time' => '17:00:00',
+            'status' => 'Present',
+            'source' => 'Test',
+            'notes' => 'HR attendance correction (check-out 17:00:00): Manual punch confirmed by supervisor.',
+        ]);
+
+        $filters = [
+            'date_from' => '2026-10-12',
+            'date_to' => '2026-10-12',
+            'employee_id' => $employee->id,
+        ];
+
+        $this->actingAs($user)
+            ->get(route('admin.attendance.hr-admin', $filters))
+            ->assertOk()
+            ->assertDontSee('Check-out Date')
+            ->assertSee('Check Out')
+            ->assertDontSee('OT Review')
+            ->assertDontSee('Source')
+            ->assertDontSee('HR:')
+            ->assertDontSee('Admin:')
+            ->assertSee('RFME Details')
+            ->assertSee('Manual punch confirmed by supervisor.');
+
+        $this->actingAs($user)
+            ->get(route('admin.attendance.receipt', array_merge($filters, ['scope' => 'single'])))
+            ->assertOk()
+            ->assertDontSee('HR Approval')
+            ->assertDontSee('Admin Approval')
+            ->assertSee('RFME Details')
+            ->assertSee('Manual punch confirmed by supervisor.');
+
+        $superAdminRole = Role::create(['name' => 'Super Admin', 'permissions' => []]);
+        $superAdmin = User::factory()->create(['role_id' => $superAdminRole->id]);
+        $this->actingAs($superAdmin)
+            ->get(route('admin.attendance.index', ['date' => $filters['date_from']]))
+            ->assertOk()
+            ->assertDontSee('HR:')
+            ->assertDontSee('Admin:');
     }
 
     public function test_dtr_shows_late_and_undertime_duration_in_hours_and_minutes(): void

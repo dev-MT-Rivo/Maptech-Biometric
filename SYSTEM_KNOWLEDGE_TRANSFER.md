@@ -83,7 +83,8 @@ Status calculations are implemented in `app/Models/Attendance.php` and used by t
 - A check-in at or after 08:16 is Late.
 - A check-in at or after 13:00 is Half Day.
 - A checkout from 17:01 through 23:59 is treated as overtime, unless excluded by the record's status or rejected overtime decision.
-- Overtime approval/rejection records the reviewing user, timestamp, and reason. Rejected overtime returns the attendance status to the status derived from check-in.
+- Overtime uses two approval stages: HR Admin reviews first, then Super Admin can make the final decision only after HR approval. Each stage records its reviewer, timestamp, and reason.
+- HR rejection blocks Admin review; final rejection returns the attendance status to the status derived from its punches. Printed DTRs display both approval stages.
 
 Review these rules with the business owner before changing the thresholds; status changes affect DTR and overtime reporting.
 

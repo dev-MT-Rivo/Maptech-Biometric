@@ -153,12 +153,33 @@
             table-layout: fixed;
         }
 
+        .report-table th,
+        .report-table td {
+            min-width: 0;
+        }
+
         .report-table td,
         .report-table th {
             vertical-align: middle;
             font-size: .92rem;
             white-space: normal;
             overflow-wrap: anywhere;
+        }
+
+        .rfme-details-table {
+            table-layout: fixed !important;
+        }
+
+        .rfme-details-table td,
+        .rfme-details-table th {
+            white-space: normal !important;
+            overflow-wrap: anywhere;
+            word-break: break-word;
+        }
+
+        .rfme-details-table tbody tr {
+            break-inside: avoid;
+            page-break-inside: avoid;
         }
 
         .signoff {
@@ -211,6 +232,11 @@
 
             .table-responsive {
                 overflow: visible !important;
+            }
+
+            .section-header {
+                break-after: avoid-page;
+                page-break-after: avoid;
             }
 
             .meta,
@@ -269,10 +295,21 @@
                 page-break-inside: avoid;
             }
 
+            .attendance-detail-table th,
+            .attendance-detail-table td,
+            .overtime-details-table th,
+            .overtime-details-table td,
+            .rfme-details-table th,
+            .rfme-details-table td {
+                padding: 3px 4px !important;
+                font-size: .68rem;
+                line-height: 1.1;
+            }
+
             .report-table td,
             .report-table th {
-                padding: 4px 6px !important;
-                font-size: .8rem;
+                padding: 3px 4px !important;
+                font-size: .68rem;
                 line-height: 1.15;
                 white-space: normal !important;
                 overflow-wrap: anywhere;
@@ -378,27 +415,31 @@
         </div>
 
         <div class="section-header">Attendance Detail</div>
+        @php
+            $rfmeEntries = $attendances->flatMap(function ($attendance) {
+                return collect($attendance->timeCorrectionEntries())
+                    ->map(fn ($entry) => ['attendance' => $attendance, 'entry' => $entry]);
+            });
+        @endphp
         <div class="table-responsive">
-            <table class="table table-bordered report-table mb-0">
+            <table class="table table-bordered report-table attendance-detail-table mb-0">
                 <colgroup>
                     @if(($scope ?? 'single') === 'all')
                         <col style="width: 15%">
                         <col style="width: 11%">
-                        <col style="width: 9%">
-                        <col style="width: 8%">
-                        <col style="width: 7%">
                         <col style="width: 10%">
-                        <col style="width: 8%">
-                        <col style="width: 13%">
-                        <col style="width: 19%">
+                        <col style="width: 9%">
+                        <col style="width: 9%">
+                        <col style="width: 10%">
+                        <col style="width: 12%">
+                        <col style="width: 24%">
                     @else
+                        <col style="width: 16%">
+                        <col style="width: 14%">
+                        <col style="width: 14%">
                         <col style="width: 12%">
-                        <col style="width: 11%">
-                        <col style="width: 12%">
-                        <col style="width: 11%">
-                        <col style="width: 8%">
-                        <col style="width: 17%">
-                        <col style="width: 29%">
+                        <col style="width: 16%">
+                        <col style="width: 28%">
                     @endif
                 </colgroup>
                 <thead>
@@ -412,15 +453,11 @@
                         <th>Check Out</th>
                         <th>Status</th>
                         <th>No. of Hours Undertime</th>
-                        <th>RFME</th>
                         <th>Absence Reflection</th>
                     </tr>
                 </thead>
                 <tbody>
                     @forelse($attendances as $attendance)
-                        @php
-                            $timeCorrectionEntries = $attendance->timeCorrectionEntries();
-                        @endphp
                         <tr>
                             @if(($scope ?? 'single') === 'all')
                                 <td>{{ $attendance->employee?->full_name ?? 'Unknown' }}</td>
@@ -432,20 +469,12 @@
                             <td>{{ $attendance->status }}</td>
                             <td>{{ $attendance->lateUndertimeDuration() }}</td>
                             <td>
-                                @foreach($timeCorrectionEntries as $entry)
-                                    <div class="small"><strong>{{ ucfirst($entry['field']) }}:</strong> {{ $entry['reason'] }}</div>
-                                @endforeach
-                                @if($timeCorrectionEntries === [])
-                                    <span>—</span>
-                                @endif
-                            </td>
-                            <td>
                                 {{ $attendance->status === 'Absent' ? ($attendance->absence_reflection ?: 'Not submitted') : '—' }}
                             </td>
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="{{ (($scope ?? 'single') === 'all') ? 9 : 7 }}" class="text-center text-muted py-4">
+                            <td colspan="{{ (($scope ?? 'single') === 'all') ? 8 : 6 }}" class="text-center text-muted py-4">
                                 @if(($scope ?? 'single') === 'all')
                                     No attendance found for all employees in the selected date range.
                                 @else
@@ -457,13 +486,31 @@
                 </tbody>
             </table>
         </div>
-        <div class="small text-muted mt-2"><strong>RFME</strong> = Reason For Manual Encoding</div>
 
         @if($overtimePunches->isNotEmpty())
             <div class="section-header mt-4">Overtime Punches</div>
             <p class="small text-muted">Overtime In/Out biometric punches are listed separately from regular Check In/Out.</p>
             <div class="table-responsive">
-                <table class="table table-bordered report-table mb-0">
+                <table class="table table-bordered report-table overtime-details-table mb-0">
+                    <colgroup>
+                        @if(($scope ?? 'single') === 'all')
+                            <col style="width: 10%">
+                            <col style="width: 17%">
+                            <col style="width: 12%">
+                            <col style="width: 12%">
+                            <col style="width: 12%">
+                            <col style="width: 15%">
+                            <col style="width: 10%">
+                            <col style="width: 12%">
+                        @else
+                            <col style="width: 12%">
+                            <col style="width: 15%">
+                            <col style="width: 15%">
+                            <col style="width: 20%">
+                            <col style="width: 18%">
+                            <col style="width: 20%">
+                        @endif
+                    </colgroup>
                     <thead>
                         <tr>
                             <th>Date</th>
@@ -474,6 +521,8 @@
                             <th>Overtime In</th>
                             <th>Overtime Out</th>
                             <th>Overtime Duration (H.MM)</th>
+                            <th>HR Approval</th>
+                            <th>Admin Approval</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -487,12 +536,65 @@
                                 <td>{{ $punches['overtime_in'] ?: '-' }}</td>
                                 <td>{{ $punches['overtime_out'] ?: '-' }}</td>
                                 <td>{{ $punches['overtime_duration'] ?? '-' }}</td>
+                                <td>{{ $punches['hr_approval'] }}</td>
+                                <td>{{ $punches['admin_approval'] }}</td>
                             </tr>
                         @endforeach
                     </tbody>
                 </table>
             </div>
         @endif
+
+        @if($rfmeEntries->isNotEmpty())
+            <div class="section-header mt-4">RFME Details</div>
+            <div class="table-responsive">
+                <table class="table table-bordered report-table rfme-details-table mb-0">
+                    <colgroup>
+                        @if(($scope ?? 'single') === 'all')
+                            <col style="width: 17%">
+                            <col style="width: 12%">
+                            <col style="width: 12%">
+                            <col style="width: 12%">
+                            <col style="width: 12%">
+                            <col style="width: 35%">
+                        @else
+                            <col style="width: 15%">
+                            <col style="width: 15%">
+                            <col style="width: 15%">
+                            <col style="width: 55%">
+                        @endif
+                    </colgroup>
+                    <thead>
+                        <tr>
+                            @if(($scope ?? 'single') === 'all')
+                                <th>Employee</th>
+                                <th>Employee ID</th>
+                            @endif
+                            <th>Date</th>
+                            <th>Field</th>
+                            <th>Time</th>
+                            <th>Reason</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach($rfmeEntries as $rfme)
+                            <tr>
+                                @if(($scope ?? 'single') === 'all')
+                                    <td>{{ $rfme['attendance']->employee?->full_name ?? 'Unknown' }}</td>
+                                    <td>{{ $rfme['attendance']->employee?->employee_id ?? '-' }}</td>
+                                @endif
+                                <td>{{ $rfme['attendance']->attendance_date?->format('M d, Y') ?? '-' }}</td>
+                                <td>{{ ucfirst($rfme['entry']['field']) }}</td>
+                                <td>{{ $rfme['entry']['time'] }}</td>
+                                <td>{{ $rfme['entry']['reason'] }}</td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+        @endif
+
+        <div class="small text-muted mt-2"><strong>RFME</strong> = Reason For Manual Encoding</div>
 
         <div class="signoff">
             <div>

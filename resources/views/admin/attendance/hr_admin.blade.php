@@ -266,32 +266,37 @@
             <span><strong>RFME</strong> = Reason For Manual Encoding</span>
         </div>
         <div class="table-responsive attendance-table-scroll">
+            @php
+                $hasOvertimeReviews = $attendances->getCollection()->contains(
+                    fn ($attendance) => $attendance->hasOvertimeApproval()
+                );
+                $rfmeEntries = $attendances->getCollection()->flatMap(function ($attendance) {
+                    return collect($attendance->timeCorrectionEntries())
+                        ->map(fn ($entry) => ['attendance' => $attendance, 'entry' => $entry]);
+                });
+            @endphp
             <table class="table table-hover mb-0 align-middle hr-attendance-table">
                 <thead class="table-light">
                     <tr>
                         <th>Employee</th>
                         <th>Department</th>
                         <th>
-                            <span class="attendance-date-screen">Check-in Date</span>
+                            <span class="attendance-date-screen">Date</span>
                             <span class="attendance-date-print">Date</span>
                         </th>
                         <th>Check In</th>
-                        <th>Check-out Date</th>
                         <th>Check Out</th>
                         <th>Status</th>
                         <th>No. of Hours Undertime</th>
-                        <th class="ot-review-col">OT Review</th>
-                        <th class="attendance-source">
-                            <span class="attendance-source-screen">Source</span>
-                            <span class="attendance-rfme-print">RFME</span>
-                        </th>
+                        @if($hasOvertimeReviews)
+                            <th class="ot-review-col">OT Review</th>
+                        @endif
                         <th>Absence Reflection</th>
                     </tr>
                 </thead>
                 <tbody>
                     @forelse($attendances as $attendance)
                         @php
-                            $timeCorrectionEntries = $attendance->timeCorrectionEntries();
                             $checkInCorrectionRequest = $attendance->correctionRequests
                                 ->where('time_field', 'check_in_time')
                                 ->sortByDesc('id')
@@ -300,8 +305,6 @@
                                 ->where('time_field', 'check_out_time')
                                 ->sortByDesc('id')
                                 ->first();
-                            $showAttendanceSource = $timeCorrectionEntries === []
-                                || $attendance->source !== 'Attendance Reconciliation';
                         @endphp
                         <tr
                             class="{{ $attendance->status === 'Overtime' ? 'ot-row' : '' }}"
@@ -339,7 +342,6 @@
                                     @endif
                                 @endif
                             </td>
-                            <td>{{ $attendance->check_out_time ? ($attendance->check_out_date?->format('M d, Y') ?? $attendance->attendance_date?->format('M d, Y') ?? '-') : '-' }}</td>
                             <td>
                                 {{ $attendance->check_out_time ? \Illuminate\Support\Carbon::parse($attendance->check_out_time)->format('h:i:s A') : '-' }}
                                 @if(blank($attendance->check_out_time))
@@ -389,85 +391,113 @@
                                 @endif
                             </td>
                             <td>{{ $attendance->lateUndertimeDuration() }}</td>
-                            <td class="ot-review-col">
-                                @if($attendance->status === 'Overtime')
+                            @if($hasOvertimeReviews)
+                                <td class="ot-review-col">
+                                @if($attendance->hasOvertimeApproval())
                                     @php
-                                        $reviewStatus = $attendance->overtime_approval_status ?? 'Pending';
-                                        $hasRejectedReason = $reviewStatus === 'Rejected' && filled($attendance->overtime_approval_reason);
-                                        $reasonId = 'ot-reason-' . $attendance->id;
+                                        $hrApprovalStatus = $attendance->overtimeHrApprovalLabel();
+                                        $adminApprovalStatus = $attendance->overtimeAdminApprovalLabel();
                                     @endphp
 
                                     <div class="small mb-2 ot-review-cell">
-                                        @if($hasRejectedReason)
-                                            <button
-                                                type="button"
-                                                class="badge bg-danger ot-reason-toggle"
-                                                data-reason-target="{{ $reasonId }}"
-                                                aria-expanded="false"
-                                                aria-controls="{{ $reasonId }}">
-                                                {{ $reviewStatus }}
-                                            </button>
-                                        @else
-                                            <span class="badge {{ $reviewStatus === 'Approved' ? 'bg-success' : ($reviewStatus === 'Rejected' ? 'bg-danger' : 'bg-warning text-dark') }}">
-                                                {{ $reviewStatus }}
+                                        <div>
+                                            <span class="text-muted">HR:</span>
+                                            <span class="badge {{ $hrApprovalStatus === 'Approved' ? 'bg-success' : (in_array($hrApprovalStatus, ['Rejected', 'Blocked'], true) ? 'bg-danger' : 'bg-warning text-dark') }}">
+                                                {{ $hrApprovalStatus }}
                                             </span>
-                                        @endif
-
-                                        @if($hasRejectedReason)
-                                            <div id="{{ $reasonId }}" class="ot-reason mt-1 d-none">{{ $attendance->overtime_approval_reason }}</div>
-                                        @endif
+                                        </div>
+                                        <div class="mt-1">
+                                            <span class="text-muted">Admin:</span>
+                                            <span class="badge {{ $adminApprovalStatus === 'Approved' ? 'bg-success' : (in_array($adminApprovalStatus, ['Rejected', 'Blocked'], true) ? 'bg-danger' : 'bg-warning text-dark') }}">
+                                                {{ $adminApprovalStatus }}
+                                            </span>
+                                        </div>
                                     </div>
 
-                                    @if($reviewStatus === 'Pending')
+                                    @if($hrApprovalStatus === 'Rejected' && filled($attendance->overtime_hr_approval_reason))
+                                        <small class="d-block mb-2">{{ $attendance->overtime_hr_approval_reason }}</small>
+                                    @elseif($adminApprovalStatus === 'Rejected' && filled($attendance->overtime_approval_reason))
+                                        <small class="d-block mb-2">{{ $attendance->overtime_approval_reason }}</small>
+                                    @endif
+
+                                    @if(auth()->user()->hasRole('HR Admin') && $attendance->status === 'Overtime' && $hrApprovalStatus === 'Pending')
+                                        <form method="POST" action="{{ route('admin.attendance.overtime-hr-review', $attendance) }}" class="ot-review-form">
+                                            @csrf
+                                            <input type="text" name="reason" class="form-control form-control-sm" placeholder="HR review reason" required>
+                                            <div class="btn-group btn-group-sm w-100" role="group">
+                                                <button type="submit" name="decision" value="approved" class="btn btn-success">HR Approve</button>
+                                                <button type="submit" name="decision" value="rejected" class="btn btn-danger">HR Reject</button>
+                                            </div>
+                                        </form>
+                                    @elseif(auth()->user()->hasRole('Super Admin') && $attendance->status === 'Overtime' && $hrApprovalStatus === 'Approved' && $adminApprovalStatus === 'Pending')
                                         <form method="POST" action="{{ route('admin.attendance.overtime-review', $attendance) }}" class="ot-review-form">
                                             @csrf
-                                            <input type="text" name="reason" class="form-control form-control-sm" placeholder="HR reason" required>
+                                            <input type="text" name="reason" class="form-control form-control-sm" placeholder="Admin review reason" required>
                                             <div class="btn-group btn-group-sm w-100" role="group">
-                                                <button type="submit" name="decision" value="approved" class="btn btn-success">Approve</button>
-                                                <button type="submit" name="decision" value="rejected" class="btn btn-danger">Reject</button>
+                                                <button type="submit" name="decision" value="approved" class="btn btn-success">Admin Approve</button>
+                                                <button type="submit" name="decision" value="rejected" class="btn btn-danger">Admin Reject</button>
                                             </div>
                                         </form>
                                     @endif
+                                @endif
+                                </td>
+                            @endif
+                            <td>
+                                @if($attendance->status === 'Absent')
+                                    <div>{{ $attendance->absence_reflection ?: 'Not submitted' }}</div>
                                 @else
                                     <span class="text-muted">—</span>
                                 @endif
                             </td>
-                            <td class="attendance-source text-break" @if($showAttendanceSource) title="{{ $attendance->source ?? '-' }}" @endif>
-                                <div class="attendance-source-screen">
-                                    @if($showAttendanceSource)
-                                        {{ $attendance->source ?? '-' }}
-                                    @else
-                                        —
-                                    @endif
-                                </div>
-                                <div class="attendance-rfme-print">
-                                    @foreach($timeCorrectionEntries as $entry)
-                                        <div class="small"><strong>{{ ucfirst($entry['field']) }}:</strong> {{ $entry['reason'] }}</div>
-                                    @endforeach
-                                    @if($timeCorrectionEntries === [])
-                                        <span>—</span>
-                                    @endif
-                                </div>
-                            </td>
-                            <td>
-                                @if($attendance->status === 'Absent')
-                                    <div>{{ $attendance->absence_reflection ?: 'Not submitted' }}</div>
-                                @elseif($timeCorrectionEntries === [])
-                                    <span class="text-muted">—</span>
-                                @endif
-                                @foreach($timeCorrectionEntries as $entry)
-                                    <div class="small mt-1"><strong>{{ ucfirst($entry['field']) }}:</strong> {{ $entry['reason'] }}</div>
-                                @endforeach
-                            </td>
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="11" class="text-center text-muted py-4">No attendance records found for the selected filters.</td>
+                            <td colspan="{{ $hasOvertimeReviews ? 9 : 8 }}" class="text-center text-muted py-4">No attendance records found for the selected filters.</td>
                         </tr>
                     @endforelse
                 </tbody>
             </table>
         </div>
+
+        @if($rfmeEntries->isNotEmpty())
+            <section class="rfme-details-section">
+                <h3 class="section-header mt-4">RFME Details</h3>
+                <div class="table-responsive">
+                    <table class="table table-bordered rfme-details-table mb-0">
+                        <colgroup>
+                            <col style="width: 18%">
+                            <col style="width: 13%">
+                            <col style="width: 12%">
+                            <col style="width: 12%">
+                            <col style="width: 12%">
+                            <col style="width: 33%">
+                        </colgroup>
+                        <thead class="table-light">
+                            <tr>
+                                <th>Employee</th>
+                                <th>Employee ID</th>
+                                <th>Date</th>
+                                <th>Field</th>
+                                <th>Time</th>
+                                <th>Reason</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach($rfmeEntries as $rfme)
+                                <tr>
+                                    <td>{{ $rfme['attendance']->employee?->full_name ?? 'Unknown' }}</td>
+                                    <td>{{ $rfme['attendance']->employee?->employee_id ?? '-' }}</td>
+                                    <td>{{ $rfme['attendance']->attendance_date?->format('M d, Y') ?? '-' }}</td>
+                                    <td>{{ ucfirst($rfme['entry']['field']) }}</td>
+                                    <td>{{ $rfme['entry']['time'] }}</td>
+                                    <td class="rfme-reason">{{ $rfme['entry']['reason'] }}</td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+        @endif
 
         @if(method_exists($attendances, 'links'))
             <div class="p-3 border-top">
@@ -528,6 +558,8 @@
                             <th>Overtime In</th>
                             <th>Overtime Out</th>
                             <th>Overtime Duration (H.MM)</th>
+                            <th>HR Approval</th>
+                            <th>Admin Approval</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -539,6 +571,8 @@
                                 <td>{{ $punches['overtime_in'] ?: '—' }}</td>
                                 <td>{{ $punches['overtime_out'] ?: '—' }}</td>
                                 <td>{{ $punches['overtime_duration'] ?? '—' }}</td>
+                                <td>{{ $punches['hr_approval'] }}</td>
+                                <td>{{ $punches['admin_approval'] }}</td>
                             </tr>
                         @endforeach
                     </tbody>
@@ -830,20 +864,26 @@
     .hr-attendance-table th:nth-child(4),
     .hr-attendance-table td:nth-child(4),
     .hr-attendance-table th:nth-child(5),
-    .hr-attendance-table td:nth-child(5),
-    .hr-attendance-table th:nth-child(6),
-    .hr-attendance-table td:nth-child(6) {
+    .hr-attendance-table td:nth-child(5) {
         min-width: 115px;
         white-space: nowrap;
     }
 
-    .hr-attendance-table .attendance-source {
-        min-width: 175px;
-        white-space: nowrap;
+    .rfme-details-table {
+        width: 100%;
+        table-layout: fixed;
     }
 
-    .attendance-rfme-print {
-        display: none;
+    .rfme-details-table th,
+    .rfme-details-table td {
+        white-space: normal;
+        overflow-wrap: anywhere;
+        word-break: break-word;
+    }
+
+    .rfme-details-table tbody tr {
+        break-inside: avoid;
+        page-break-inside: avoid;
     }
 
     .attendance-date-print {
@@ -1028,9 +1068,7 @@
             margin: 12mm;
         }
 
-        .attendance-date-screen,
-        .hr-attendance-table th:nth-child(5),
-        .hr-attendance-table td:nth-child(5) {
+        .attendance-date-screen {
             display: none !important;
         }
 
@@ -1038,13 +1076,6 @@
             display: inline !important;
         }
 
-        .attendance-source-screen {
-            display: none !important;
-        }
-
-        .attendance-rfme-print {
-            display: block !important;
-        }
     }
 
     @media (max-width: 768px) {
@@ -1088,19 +1119,19 @@
 
         .hr-attendance-table th:nth-child(1),
         .hr-attendance-table td:nth-child(1) {
-            width: 17%;
+            width: 20%;
             min-width: 0;
         }
 
         .hr-attendance-table th:nth-child(3),
         .hr-attendance-table td:nth-child(3) {
-            width: 9%;
+            width: 10%;
             min-width: 0;
         }
 
         .hr-attendance-table th:nth-child(4),
         .hr-attendance-table td:nth-child(4) {
-            width: 8%;
+            width: 9%;
             min-width: 0;
         }
 
@@ -1112,36 +1143,30 @@
 
         .hr-attendance-table th:nth-child(6),
         .hr-attendance-table td:nth-child(6) {
-            width: 8%;
+            width: 10%;
             min-width: 0;
         }
 
         .hr-attendance-table th:nth-child(7),
         .hr-attendance-table td:nth-child(7) {
-            width: 9%;
+            width: 8%;
             min-width: 0;
         }
 
         .hr-attendance-table th:nth-child(8),
         .hr-attendance-table td:nth-child(8) {
-            width: 7%;
+            width: 18%;
             min-width: 0;
         }
 
         .hr-attendance-table th:nth-child(9),
         .hr-attendance-table td:nth-child(9) {
-            width: 18%;
+            width: 8%;
             min-width: 0;
         }
 
         .hr-attendance-table th:nth-child(10),
         .hr-attendance-table td:nth-child(10) {
-            width: 7%;
-            min-width: 0;
-        }
-
-        .hr-attendance-table th:nth-child(11),
-        .hr-attendance-table td:nth-child(11) {
             width: 8%;
             min-width: 0;
         }
@@ -1154,12 +1179,12 @@
         .hr-attendance-table td:nth-child(5),
         .hr-attendance-table th:nth-child(6),
         .hr-attendance-table td:nth-child(6),
+        .hr-attendance-table th:nth-child(8),
+        .hr-attendance-table td:nth-child(8),
         .hr-attendance-table th:nth-child(9),
         .hr-attendance-table td:nth-child(9),
         .hr-attendance-table th:nth-child(10),
-        .hr-attendance-table td:nth-child(10),
-        .hr-attendance-table th:nth-child(11),
-        .hr-attendance-table td:nth-child(11) {
+        .hr-attendance-table td:nth-child(10) {
             padding-left: .3rem;
             padding-right: .3rem;
             white-space: normal;
@@ -1174,11 +1199,6 @@
 
         .hr-attendance-table .employee-department {
             display: block;
-        }
-
-        .hr-attendance-table .attendance-source {
-            overflow: hidden;
-            text-overflow: ellipsis;
         }
 
         .hr-attendance-table .status-cell {
@@ -1244,54 +1264,56 @@
 
         .hr-attendance-table th:nth-child(1),
         .hr-attendance-table td:nth-child(1) {
-            width: 15%;
+            width: 17%;
         }
 
         .hr-attendance-table th:nth-child(2),
         .hr-attendance-table td:nth-child(2) {
-            width: 8%;
-            white-space: normal;
-        }
-
-        .hr-attendance-table th:nth-child(3),
-        .hr-attendance-table td:nth-child(3),
-        .hr-attendance-table th:nth-child(5),
-        .hr-attendance-table td:nth-child(5) {
             width: 9%;
             white-space: normal;
         }
 
+        .hr-attendance-table th:nth-child(3),
+        .hr-attendance-table td:nth-child(3) {
+            width: 10%;
+            white-space: normal;
+        }
+
         .hr-attendance-table th:nth-child(4),
-        .hr-attendance-table td:nth-child(4),
+        .hr-attendance-table td:nth-child(4) {
+            width: 8%;
+            white-space: normal;
+        }
+
+        .hr-attendance-table th:nth-child(5),
+        .hr-attendance-table td:nth-child(5) {
+            width: 8%;
+            white-space: normal;
+        }
+
         .hr-attendance-table th:nth-child(6),
         .hr-attendance-table td:nth-child(6) {
-            width: 7%;
-            white-space: normal;
+            width: 8%;
         }
 
         .hr-attendance-table th:nth-child(7),
         .hr-attendance-table td:nth-child(7) {
-            width: 8%;
+            width: 9%;
         }
 
         .hr-attendance-table th:nth-child(8),
         .hr-attendance-table td:nth-child(8) {
-            width: 8%;
+            width: 14%;
         }
 
         .hr-attendance-table th:nth-child(9),
         .hr-attendance-table td:nth-child(9) {
-            width: 14%;
+            width: 9%;
         }
 
         .hr-attendance-table th:nth-child(10),
         .hr-attendance-table td:nth-child(10) {
             width: 8%;
-        }
-
-        .hr-attendance-table th:nth-child(11),
-        .hr-attendance-table td:nth-child(11) {
-            width: 7%;
         }
 
         .hr-attendance-table .employee-name {
@@ -1304,15 +1326,8 @@
         }
 
         .hr-attendance-table .status-cell,
-        .hr-attendance-table .ot-review-col,
-        .hr-attendance-table .attendance-source {
+        .hr-attendance-table .ot-review-col {
             min-width: 0;
-        }
-
-        .hr-attendance-table .attendance-source {
-            white-space: normal;
-            overflow: hidden;
-            text-overflow: ellipsis;
         }
 
         .hr-attendance-table .absence-status-form {

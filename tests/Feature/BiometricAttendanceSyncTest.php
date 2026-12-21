@@ -106,6 +106,8 @@ class BiometricAttendanceSyncTest extends TestCase
         $this->assertSame('08:05:00', $attendance->check_in_time);
         $this->assertSame('18:20:00', $attendance->check_out_time);
         $this->assertSame('Overtime', $attendance->status);
+        $this->assertSame('Pending', $attendance->overtime_hr_approval_status);
+        $this->assertSame('Pending', $attendance->overtime_approval_status);
     }
 
     public function test_overtime_requires_checkout_strictly_after_six_pm(): void

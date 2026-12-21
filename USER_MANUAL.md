@@ -241,7 +241,9 @@ Manual attendance statuses:
 
 Overtime workflow:
 - overtime may be marked manually or auto-detected from late checkout
-- overtime records can be approved or rejected with reason
+- HR Admin records the initial approval or rejection with a reason
+- Super Admin makes the final approval or rejection after HR approval
+- printed DTRs show both approval stages
 
 ### 6.12 Company Profile
 

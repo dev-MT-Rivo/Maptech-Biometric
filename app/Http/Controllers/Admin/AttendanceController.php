@@ -303,6 +303,37 @@ class AttendanceController extends Controller
      */
     private function getOvertimePunches(string $dateFrom, string $dateTo, $employeeId = null)
     {
+        $attendanceByEmployeeAndDate = Attendance::query()
+            ->whereHas('employee', fn ($query) => $query->where('is_active', true))
+            ->when($employeeId, fn ($query) => $query->where('employee_id', $employeeId))
+            ->where(function ($query) use ($dateFrom, $dateTo) {
+                $query->whereDate('attendance_date', '>=', $dateFrom)
+                    ->whereDate('attendance_date', '<=', $dateTo)
+                    ->orWhere(function ($query) use ($dateFrom, $dateTo) {
+                        $query->whereDate('check_out_date', '>=', $dateFrom)
+                            ->whereDate('check_out_date', '<=', $dateTo);
+                    });
+            })
+            ->get([
+                'employee_id',
+                'attendance_date',
+                'check_out_date',
+                'status',
+                'overtime_hr_approval_status',
+                'overtime_approval_status',
+            ])
+            ->flatMap(function (Attendance $attendance) {
+                return collect([
+                    $attendance->attendance_date?->toDateString(),
+                    $attendance->check_out_date?->toDateString(),
+                ])
+                    ->filter()
+                    ->unique()
+                    ->mapWithKeys(fn (string $date) => [
+                        $attendance->employee_id.'|'.$date => $attendance,
+                    ]);
+            });
+
         return BiometricLog::query()
             ->with('employee')
             ->whereHas('employee', fn ($query) => $query->where('is_active', true))
@@ -315,11 +346,14 @@ class AttendanceController extends Controller
             ->orderBy('id')
             ->get()
             ->groupBy(fn ($log) => $log->employee_id.'|'.$log->occurred_at->toDateString())
-            ->map(function ($logs) {
+            ->map(function ($logs) use ($attendanceByEmployeeAndDate) {
                 $firstLog = $logs->first();
                 $overtimeIn = null;
                 $overtimeMinutes = 0;
                 $hasCompleteOvertimePair = false;
+                $attendance = $attendanceByEmployeeAndDate->get(
+                    $firstLog->employee_id.'|'.$firstLog->occurred_at->toDateString()
+                );
 
                 foreach ($logs as $log) {
                     if ((string) $log->status_code === '4') {
@@ -349,6 +383,8 @@ class AttendanceController extends Controller
                     'overtime_duration' => $hasCompleteOvertimePair
                         ? sprintf('%d.%02d', intdiv($overtimeMinutes, 60), $overtimeMinutes % 60)
                         : null,
+                    'hr_approval' => $attendance?->overtimeHrApprovalLabel() ?? 'Pending',
+                    'admin_approval' => $attendance?->overtimeAdminApprovalLabel() ?? 'Pending',
                 ];
             })
             ->values();
@@ -475,6 +511,10 @@ class AttendanceController extends Controller
             'source' => $data['source'] ?? 'Manual',
             'notes' => $data['notes'] ?? null,
             'overtime_reason' => $overtime ? ($data['overtime_reason'] ?? null) : null,
+            'overtime_hr_approval_status' => $overtime ? 'Pending' : null,
+            'overtime_hr_approval_reason' => null,
+            'overtime_hr_approved_by' => null,
+            'overtime_hr_approved_at' => null,
             'overtime_approval_status' => $overtime ? 'Pending' : null,
             'overtime_approval_reason' => null,
             'overtime_approved_by' => null,
@@ -491,6 +531,7 @@ class AttendanceController extends Controller
         ) {
             $attendance->forceFill([
                 'status' => 'Overtime',
+                'overtime_hr_approval_status' => $attendance->overtime_hr_approval_status ?? 'Pending',
                 'overtime_approval_status' => $attendance->overtime_approval_status ?? 'Pending',
                 'overtime_reason' => $attendance->overtime_reason ?: 'Auto-detected from checkout time.',
             ])->save();
@@ -586,6 +627,10 @@ class AttendanceController extends Controller
                 ? (array_key_exists('absence_reflection', $data) ? ($data['absence_reflection'] ? trim($data['absence_reflection']) : null) : $attendance->absence_reflection)
                 : null,
             'overtime_reason' => $overtimeReason,
+                'overtime_hr_approval_status' => $overtime ? 'Pending' : null,
+                'overtime_hr_approval_reason' => null,
+                'overtime_hr_approved_by' => null,
+                'overtime_hr_approved_at' => null,
             'overtime_approval_status' => $overtime ? 'Pending' : null,
             'overtime_approval_reason' => null,
             'overtime_approved_by' => null,
@@ -749,7 +794,14 @@ class AttendanceController extends Controller
 
                     if (Attendance::isOvertimeCheckout($attendance->check_out_time)) {
                         $attendance->status = 'Overtime';
-                        $attendance->overtime_approval_status ??= 'Pending';
+                        $attendance->overtime_hr_approval_status = 'Pending';
+                        $attendance->overtime_hr_approval_reason = null;
+                        $attendance->overtime_hr_approved_by = null;
+                        $attendance->overtime_hr_approved_at = null;
+                        $attendance->overtime_approval_status = 'Pending';
+                        $attendance->overtime_approval_reason = null;
+                        $attendance->overtime_approved_by = null;
+                        $attendance->overtime_approved_at = null;
                         $attendance->overtime_reason ??= 'Auto-detected from checkout time.';
                     }
                 }
@@ -1007,6 +1059,10 @@ class AttendanceController extends Controller
                 ? 'Marked on leave by HR Admin.'
                 : 'Marked absent by HR Admin.',
             'overtime_reason' => null,
+            'overtime_hr_approval_status' => null,
+            'overtime_hr_approval_reason' => null,
+            'overtime_hr_approved_by' => null,
+            'overtime_hr_approved_at' => null,
             'overtime_approval_status' => null,
             'overtime_approval_reason' => null,
             'overtime_approved_by' => null,
@@ -1052,12 +1108,15 @@ class AttendanceController extends Controller
             : back()->with('success', 'Attendance status updated.');
     }
 
-    public function reviewOvertime(Request $request, Attendance $attendance)
+    public function reviewOvertimeByHr(Request $request, Attendance $attendance)
     {
-        if ($attendance->status !== 'Overtime') {
+        if (
+            $attendance->status !== 'Overtime'
+            || ! in_array($attendance->overtime_hr_approval_status ?? 'Pending', ['Pending'], true)
+        ) {
             return back()
                 ->withFragment('attendance-'.$attendance->id)
-                ->with('error', 'Only overtime records can be reviewed.');
+                ->with('error', 'Only pending overtime records can receive HR approval.');
         }
 
         $data = $request->validate([
@@ -1069,7 +1128,64 @@ class AttendanceController extends Controller
         $attendance->forceFill([
             'status' => $approvalStatus === 'Approved'
                 ? 'Overtime'
-                : Attendance::statusForCheckIn($attendance->check_in_time),
+                : Attendance::statusForTimes(
+                    $attendance->check_in_time,
+                    $attendance->check_out_time,
+                    $attendance->attendance_date?->toDateString(),
+                    $attendance->check_out_date?->toDateString()
+                ),
+            'overtime_hr_approval_status' => $approvalStatus,
+            'overtime_hr_approval_reason' => $data['reason'],
+            'overtime_hr_approved_by' => Auth::id(),
+            'overtime_hr_approved_at' => now(),
+            'overtime_approval_status' => $approvalStatus === 'Approved' ? 'Pending' : 'Blocked',
+            'overtime_approval_reason' => null,
+            'overtime_approved_by' => null,
+            'overtime_approved_at' => null,
+        ])->save();
+
+        if (class_exists('\App\Models\ActivityLog')) {
+            \App\Models\ActivityLog::create([
+                'user_id' => Auth::id(),
+                'action' => 'hr_review_overtime',
+                'model' => 'Attendance',
+                'model_id' => $attendance->id,
+                'description' => 'HR initially ' . $data['decision'] . ' overtime with reason: ' . $data['reason'],
+            ]);
+        }
+
+        return back()
+            ->withFragment('attendance-'.$attendance->id)
+            ->with('success', 'Initial HR overtime review saved.');
+    }
+
+    public function reviewOvertime(Request $request, Attendance $attendance)
+    {
+        if (
+            $attendance->status !== 'Overtime'
+            || $attendance->overtime_hr_approval_status !== 'Approved'
+            || $attendance->overtime_approval_status !== 'Pending'
+        ) {
+            return back()
+                ->withFragment('attendance-'.$attendance->id)
+                ->with('error', 'HR must approve the overtime before Admin can review it.');
+        }
+
+        $data = $request->validate([
+            'decision' => 'required|in:approved,rejected',
+            'reason' => 'required|string|max:1000',
+        ]);
+
+        $approvalStatus = $data['decision'] === 'approved' ? 'Approved' : 'Rejected';
+        $attendance->forceFill([
+            'status' => $approvalStatus === 'Approved'
+                ? 'Overtime'
+                : Attendance::statusForTimes(
+                    $attendance->check_in_time,
+                    $attendance->check_out_time,
+                    $attendance->attendance_date?->toDateString(),
+                    $attendance->check_out_date?->toDateString()
+                ),
             'overtime_approval_status' => $approvalStatus,
             'overtime_approval_reason' => $data['reason'],
             'overtime_approved_by' => Auth::id(),
@@ -1079,15 +1195,15 @@ class AttendanceController extends Controller
         if (class_exists('\App\Models\ActivityLog')) {
             \App\Models\ActivityLog::create([
                 'user_id' => Auth::id(),
-                'action' => 'review_overtime',
+                'action' => 'admin_review_overtime',
                 'model' => 'Attendance',
                 'model_id' => $attendance->id,
-                'description' => 'Overtime ' . $data['decision'] . ' with reason: ' . $data['reason'],
+                'description' => 'Admin ' . $data['decision'] . ' overtime with reason: ' . $data['reason'],
             ]);
         }
 
         return back()
             ->withFragment('attendance-'.$attendance->id)
-            ->with('success', 'Overtime review saved.');
+            ->with('success', 'Admin overtime review saved.');
     }
 }

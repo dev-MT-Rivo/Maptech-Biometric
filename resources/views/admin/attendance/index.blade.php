@@ -76,7 +76,7 @@
                     </div>
                     <div class="row g-3">
                         <div class="col-md-6">
-                            <label class="form-label entry-label">Check-in Date</label>
+                            <label class="form-label entry-label">Date</label>
                             <input type="date" name="attendance_date" class="form-control" value="{{ $date }}" required>
                         </div>
                         <div class="col-md-6">
@@ -134,11 +134,12 @@
                             <tr>
                                 <th>Employee</th>
                                 <th>Department</th>
-                                <th>Check-in Date</th>
+                                <th>Date</th>
                                 <th>Check In</th>
                                 <th>Check-out Date</th>
                                 <th>Check Out</th>
                                 <th>Status</th>
+                                <th>Overtime Approval</th>
                                 <th>No. of Hours Undertime</th>
                                 <th>Absence Reflection</th>
                                 <th>Actions</th>
@@ -148,6 +149,8 @@
                             @forelse($attendances as $attendance)
                                 @php
                                     $timeCorrectionEntries = $attendance->timeCorrectionEntries();
+                                    $hrApprovalStatus = $attendance->overtimeHrApprovalLabel();
+                                    $adminApprovalStatus = $attendance->overtimeAdminApprovalLabel();
                                 @endphp
                                 <tr>
                                     <td>
@@ -167,6 +170,32 @@
                                         <span class="badge {{ $attendance->status === 'Present' ? 'bg-success' : ($attendance->status === 'Late' ? 'bg-warning text-dark' : ($attendance->status === 'Undertime' ? 'bg-danger' : ($attendance->status === 'Overtime' ? 'bg-overtime' : 'bg-secondary'))) }}">
                                             {{ $attendance->status }}
                                         </span>
+                                    </td>
+                                    <td class="overtime-approval-cell">
+                                        @if($attendance->hasOvertimeApproval())
+                                            <div class="small">
+                                                <span class="text-muted">HR:</span>
+                                                <span class="badge {{ $hrApprovalStatus === 'Approved' ? 'bg-success' : (in_array($hrApprovalStatus, ['Rejected', 'Blocked'], true) ? 'bg-danger' : 'bg-warning text-dark') }}">
+                                                    {{ $hrApprovalStatus }}
+                                                </span>
+                                            </div>
+                                            <div class="small mt-1">
+                                                <span class="text-muted">Admin:</span>
+                                                <span class="badge {{ $adminApprovalStatus === 'Approved' ? 'bg-success' : (in_array($adminApprovalStatus, ['Rejected', 'Blocked'], true) ? 'bg-danger' : 'bg-warning text-dark') }}">
+                                                    {{ $adminApprovalStatus }}
+                                                </span>
+                                            </div>
+                                            @if($attendance->status === 'Overtime' && $hrApprovalStatus === 'Approved' && $adminApprovalStatus === 'Pending')
+                                                <form method="POST" action="{{ route('admin.attendance.overtime-review', $attendance) }}" class="mt-2">
+                                                    @csrf
+                                                    <input type="text" name="reason" class="form-control form-control-sm mb-1" placeholder="Admin review reason" required>
+                                                    <div class="btn-group btn-group-sm w-100" role="group">
+                                                        <button type="submit" name="decision" value="approved" class="btn btn-success">Approve</button>
+                                                        <button type="submit" name="decision" value="rejected" class="btn btn-danger">Reject</button>
+                                                    </div>
+                                                </form>
+                                            @endif
+                                        @endif
                                     </td>
                                     <td>{{ $attendance->lateUndertimeDuration() }}</td>
                                     <td>
@@ -199,7 +228,7 @@
                                 </tr>
                             @empty
                                 <tr>
-                                    <td colspan="10" class="text-center text-muted py-4">No attendance records found for this date.</td>
+                                    <td colspan="11" class="text-center text-muted py-4">No attendance records found for this date.</td>
                                 </tr>
                             @endforelse
                         </tbody>
@@ -270,7 +299,7 @@
     }
 
     .attendance-index-table {
-        min-width: 1100px;
+        min-width: 1500px;
     }
 
     .attendance-index-table thead th {
@@ -287,6 +316,10 @@
 
     .attendance-index-table .attendance-index-actions {
         min-width: 150px;
+    }
+
+    .attendance-index-table .overtime-approval-cell {
+        min-width: 190px;
     }
 
     .attendance-index-actions {
