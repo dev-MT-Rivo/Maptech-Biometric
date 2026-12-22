@@ -6,6 +6,7 @@ use App\Models\Attendance;
 use App\Models\BiometricDevice;
 use App\Models\Employee;
 use App\Models\EmployeeDevice;
+use App\Models\Holiday;
 use Carbon\Carbon;
 use Illuminate\Support\Arr;
 
@@ -142,7 +143,7 @@ class ZktecoAttendanceService
             if (! $attendance && $mergeBiometricRecords) {
                 $attendance = (clone $attendanceQuery)
                     ->where('source', 'Attendance Reconciliation')
-                    ->where('status', 'Absent')
+                    ->whereIn('status', array_merge(['Absent'], Holiday::ATTENDANCE_STATUSES))
                     ->whereNull('check_in_time')
                     ->whereNull('check_out_time')
                     ->orderBy('id')
@@ -240,7 +241,7 @@ class ZktecoAttendanceService
             if ($mergeBiometricRecords) {
                 (clone $attendanceQuery)
                     ->where('source', 'Attendance Reconciliation')
-                    ->where('status', 'Absent')
+                    ->whereIn('status', array_merge(['Absent'], Holiday::ATTENDANCE_STATUSES))
                     ->whereNull('check_in_time')
                     ->whereNull('check_out_time')
                     ->where('id', '!=', $attendance->id)

@@ -856,6 +856,11 @@
                         </a>
                     </li>
                     <li class="nav-item">
+                        <a class="nav-link @if(request()->routeIs('admin.holidays.*')) active @endif" href="{{ route('admin.holidays.index') }}">
+                            <i class="fas fa-calendar-days"></i><span class="nav-text">Holidays</span>
+                        </a>
+                    </li>
+                    <li class="nav-item">
                         <a class="nav-link @if(request()->routeIs('admin.attendance.absence-reflections.*')) active @endif" href="{{ route('admin.attendance.absence-reflections.index') }}">
                             <i class="fas fa-clipboard-check"></i><span class="nav-text">Absence Reflections</span>
                         </a>

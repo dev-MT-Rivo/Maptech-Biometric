@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Attendance;
 use App\Models\Employee;
+use App\Models\Holiday;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
 
@@ -32,7 +33,8 @@ class AttendanceDtrRowBuilder
             ->filter(function (Attendance $attendance) {
                 return ! $attendance->attendance_date->isWeekend()
                     || filled($attendance->check_in_time)
-                    || filled($attendance->check_out_time);
+                    || filled($attendance->check_out_time)
+                    || Holiday::isAttendanceStatus($attendance->status);
             })
             ->values();
 
@@ -57,8 +59,11 @@ class AttendanceDtrRowBuilder
                         && $attendance->check_out_date?->toDateString() === $date->toDateString()
                         && filled($attendance->check_out_time)
                 );
+                $hasHolidayStatusOnDate = $attendanceByEmployeeAndDate
+                    ->get($key, collect())
+                    ->contains(fn (Attendance $attendance) => Holiday::isAttendanceStatus($attendance->status));
 
-                if ($hasPunchesOnDate || $hasOvernightCheckoutOnDate) {
+                if ($hasPunchesOnDate || $hasOvernightCheckoutOnDate || $hasHolidayStatusOnDate) {
                     continue;
                 }
 

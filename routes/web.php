@@ -6,6 +6,7 @@ use App\Http\Controllers\Admin\BiometricLogController;
 use App\Http\Controllers\Admin\DashboardController;
 use App\Http\Controllers\Admin\DepartmentController;
 use App\Http\Controllers\Admin\EmployeeController;
+use App\Http\Controllers\Admin\HolidayController;
 use App\Http\Controllers\Admin\PositionController;
 use App\Http\Controllers\Admin\RoleController;
 use App\Http\Controllers\Admin\SystemUserController;
@@ -78,6 +79,7 @@ Route::middleware(['auth', EnsureUserIsActive::class, EnsurePasswordChanged::cla
 
     // People management - Super Admin and HR Admin only
     Route::middleware('role:Super Admin,HR Admin')->group(function () {
+        Route::resource('holidays', HolidayController::class)->except(['show']);
         Route::get('departments/export', [DepartmentController::class, 'exportCsv'])->name('departments.export');
         Route::post('departments/import', [DepartmentController::class, 'importCsv'])->name('departments.import');
         Route::resource('departments', DepartmentController::class);

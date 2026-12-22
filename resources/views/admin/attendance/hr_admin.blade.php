@@ -49,6 +49,8 @@
                         <option value="Undertime" @selected($status === 'Undertime')>Undertime</option>
                         <option value="Half Day" @selected($status === 'Half Day')>Half Day</option>
                         <option value="Absent" @selected($status === 'Absent')>Absent</option>
+                        <option value="Regular Holiday" @selected($status === 'Regular Holiday')>Regular Holiday</option>
+                        <option value="Special Non-Working Holiday" @selected($status === 'Special Non-Working Holiday')>Special Non-Working Holiday</option>
                         <option value="Leave" @selected($status === 'Leave')>On Leave</option>
                         <option value="Rest Day" @selected($status === 'Rest Day')>Rest Day</option>
                     </select>
@@ -148,6 +150,14 @@
                     <div class="report-value">{{ $absentCount }}</div>
                 </div>
                 <div class="report-block">
+                    <div class="report-label">Regular Holiday</div>
+                    <div class="report-value">{{ $regularHolidayCount }}</div>
+                </div>
+                <div class="report-block">
+                    <div class="report-label">Special Non-Working Holiday</div>
+                    <div class="report-value">{{ $specialNonWorkingHolidayCount }}</div>
+                </div>
+                <div class="report-block">
                     <div class="report-label">Rest Day</div>
                     <div class="report-value">{{ $restDayCount }}</div>
                 </div>
@@ -163,7 +173,7 @@
         </div>
     </div>
 
-    <div class="row row-cols-1 row-cols-sm-2 row-cols-xl-9 g-3 mb-4 no-print">
+    <div class="row row-cols-1 row-cols-sm-2 row-cols-xl-5 g-3 mb-4 no-print">
         <div class="col">
             <div class="card p-3 h-100 hr-summary-card">
                 <div class="text-muted">Attendance Records</div>
@@ -214,6 +224,15 @@
         </div>
         <div class="col">
             <div class="card p-3 h-100 hr-summary-card">
+                <div class="text-muted">Holidays</div>
+                <h3 class="mb-1">{{ $regularHolidayCount + $specialNonWorkingHolidayCount }}</h3>
+                <small class="text-muted">
+                    Regular: {{ $regularHolidayCount }} · Special non-working: {{ $specialNonWorkingHolidayCount }}
+                </small>
+            </div>
+        </div>
+        <div class="col">
+            <div class="card p-3 h-100 hr-summary-card">
                 <div class="text-muted">Other</div>
                 <h3 class="mb-0">{{ $otherCount }}</h3>
             </div>
@@ -223,7 +242,7 @@
     <section class="card mb-4 attendance-calendar" aria-labelledby="attendance-calendar-heading">
         <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
             <h2 id="attendance-calendar-heading" class="h5 mb-0">Daily Attendance Calendar</h2>
-            <span class="text-muted small">Missing active employees are marked absent on completed weekdays. Weekends show Rest Day unless punches were recorded; rest-day rows are not saved as attendance.</span>
+            <span class="text-muted small">Missing active employees are marked absent on completed weekdays. Configured holidays receive their holiday status. Weekends show Rest Day unless punches or a configured holiday are recorded.</span>
         </div>
         <div class="card-body">
             <div class="attendance-calendar-grid">
@@ -245,7 +264,7 @@
                         @if($calendarDay['total'] > 0)
                             <div class="attendance-calendar-total">{{ $calendarDay['total'] }} {{ \Illuminate\Support\Str::plural('DTR row', $calendarDay['total']) }}</div>
                             <div class="attendance-calendar-statuses">
-                                @foreach(['present' => 'Present', 'late' => 'Late', 'overtime' => 'OT', 'undertime' => 'Undertime', 'leave' => 'Leave', 'absent' => 'Absent', 'rest_day' => 'Rest Day', 'other' => 'Other'] as $statusKey => $statusLabel)
+                                @foreach(['present' => 'Present', 'late' => 'Late', 'overtime' => 'OT', 'undertime' => 'Undertime', 'leave' => 'Leave', 'absent' => 'Absent', 'regular_holiday' => 'Regular Holiday', 'special_non_working_holiday' => 'Special Non-Working Holiday', 'rest_day' => 'Rest Day', 'other' => 'Other'] as $statusKey => $statusLabel)
                                     @if($calendarDay[$statusKey] > 0)
                                         <span>{{ $statusLabel }}: {{ $calendarDay[$statusKey] }}</span>
                                     @endif

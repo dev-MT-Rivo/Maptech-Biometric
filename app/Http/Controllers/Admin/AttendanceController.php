@@ -9,6 +9,7 @@ use App\Models\AttendanceCorrectionRequest;
 use App\Models\BiometricDevice;
 use App\Models\BiometricLog;
 use App\Models\Employee;
+use App\Models\Holiday;
 use App\Services\AttendanceAbsenceReconciler;
 use App\Services\AttendanceDtrRowBuilder;
 use App\Services\BiometricLogRecorder;
@@ -194,6 +195,8 @@ class AttendanceController extends Controller
             $leave = $dayAttendances->where('status', 'Leave')->count();
             $absent = $dayAttendances->where('status', 'Absent')->count();
             $restDay = $dayAttendances->where('status', 'Rest Day')->count();
+            $regularHoliday = $dayAttendances->where('status', Holiday::STATUS_REGULAR)->count();
+            $specialNonWorkingHoliday = $dayAttendances->where('status', Holiday::STATUS_SPECIAL_NON_WORKING)->count();
 
             $calendarDays->push([
                 'date' => $calendarDate->copy(),
@@ -205,12 +208,23 @@ class AttendanceController extends Controller
                 'leave' => $leave,
                 'absent' => $absent,
                 'rest_day' => $restDay,
-                'other' => $dayAttendances->count() - $present - $late - $overtime - $undertime - $leave - $absent - $restDay,
+                'regular_holiday' => $regularHoliday,
+                'special_non_working_holiday' => $specialNonWorkingHoliday,
+                'other' => $dayAttendances->count() - $present - $late - $overtime - $undertime - $leave - $absent - $restDay - $regularHoliday - $specialNonWorkingHoliday,
             ]);
         }
         $calendarLeadingDays = (int) Carbon::parse($dateFrom)->dayOfWeek;
 
-        if (in_array($status, ['Present', 'Late', 'Overtime', 'Undertime', 'Absent', 'Leave', 'Half Day', 'Rest Day'], true)) {
+        if (in_array($status, array_merge([
+            'Present',
+            'Late',
+            'Overtime',
+            'Undertime',
+            'Absent',
+            'Leave',
+            'Half Day',
+            'Rest Day',
+        ], Holiday::ATTENDANCE_STATUSES), true)) {
             $attendances = $attendances->where('status', $status)->values();
         } else {
             $status = '';
@@ -224,7 +238,9 @@ class AttendanceController extends Controller
         $leaveCount = $attendances->where('status', 'Leave')->count();
         $absentCount = $attendances->where('status', 'Absent')->count();
         $restDayCount = $attendances->where('status', 'Rest Day')->count();
-        $otherCount = $totalCount - $presentCount - $lateCount - $overtimeCount - $undertimeCount - $leaveCount - $absentCount - $restDayCount;
+        $regularHolidayCount = $attendances->where('status', Holiday::STATUS_REGULAR)->count();
+        $specialNonWorkingHolidayCount = $attendances->where('status', Holiday::STATUS_SPECIAL_NON_WORKING)->count();
+        $otherCount = $totalCount - $presentCount - $lateCount - $overtimeCount - $undertimeCount - $leaveCount - $absentCount - $restDayCount - $regularHolidayCount - $specialNonWorkingHolidayCount;
 
         $attendances = new LengthAwarePaginator(
             $attendances->forPage((int) $request->get('page', 1), $perPage)->values(),
@@ -256,6 +272,8 @@ class AttendanceController extends Controller
             'leaveCount',
             'absentCount',
             'restDayCount',
+            'regularHolidayCount',
+            'specialNonWorkingHolidayCount',
             'otherCount'
         ));
     }
