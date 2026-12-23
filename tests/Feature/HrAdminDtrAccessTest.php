@@ -82,6 +82,20 @@ class HrAdminDtrAccessTest extends TestCase
             'occurred_at' => '2026-10-12 18:00:00',
             'status_code' => '5',
         ]);
+        BiometricLog::create([
+            'employee_id' => $employee->id,
+            'ingest_source' => 'device_pull',
+            'pin' => '1001',
+            'occurred_at' => '2026-10-12 16:15:00',
+            'status_code' => '4',
+        ]);
+        BiometricLog::create([
+            'employee_id' => $employee->id,
+            'ingest_source' => 'device_pull',
+            'pin' => '1001',
+            'occurred_at' => '2026-10-12 18:30:00',
+            'status_code' => '5',
+        ]);
 
         $filters = [
             'date_from' => '2026-10-12',
@@ -101,16 +115,20 @@ class HrAdminDtrAccessTest extends TestCase
             ->assertSee('Pending')
             ->assertSee('08:00:00 AM')
             ->assertSee('04:00:00 PM')
-            ->assertSee('04:30:00 PM')
-            ->assertSee('06:00:00 PM')
+            ->assertSee('04:15:00 PM')
+            ->assertSee('06:30:00 PM')
+            ->assertDontSee('04:30:00 PM')
+            ->assertDontSee('06:00:00 PM')
             ->assertSee('1.30');
 
         $receiptResponse = $this->actingAs($user)
             ->get(route('admin.attendance.receipt', array_merge($filters, ['scope' => 'single'])))
             ->assertOk()
             ->assertSee('Overtime Punches')
-            ->assertSee('04:30:00 PM')
-            ->assertSee('06:00:00 PM')
+            ->assertSee('04:15:00 PM')
+            ->assertSee('06:30:00 PM')
+            ->assertDontSee('04:30:00 PM')
+            ->assertDontSee('06:00:00 PM')
             ->assertSee('Overtime Duration (H.MM)')
             ->assertSee('HR Approval')
             ->assertSee('Admin Approval')
@@ -122,6 +140,45 @@ class HrAdminDtrAccessTest extends TestCase
             strpos($receiptContent, 'Overtime Punches'),
             strpos($receiptContent, 'Attendance Detail')
         );
+    }
+
+    public function test_overtime_approvals_are_blank_when_there_is_no_complete_punch_pair(): void
+    {
+        $role = Role::create(['name' => 'HR Admin', 'permissions' => []]);
+        $user = User::factory()->create(['role_id' => $role->id]);
+        $employee = Employee::create([
+            'user_id' => User::factory()->create()->id,
+            'employee_id' => 'EMP-OT-INCOMPLETE',
+            'first_name' => 'Incomplete',
+            'last_name' => 'Overtime',
+            'email' => 'incomplete-overtime@example.test',
+            'joining_date' => '2026-01-01',
+        ]);
+        Attendance::create([
+            'employee_id' => $employee->id,
+            'attendance_date' => '2026-10-12',
+            'check_in_time' => '08:00:00',
+            'check_out_time' => '17:00:00',
+            'status' => 'Present',
+            'source' => 'Test',
+        ]);
+        BiometricLog::create([
+            'employee_id' => $employee->id,
+            'ingest_source' => 'device_pull',
+            'pin' => '1001',
+            'occurred_at' => '2026-10-12 19:00:00',
+            'status_code' => '4',
+        ]);
+
+        $this->actingAs($user)
+            ->get(route('admin.attendance.hr-admin', [
+                'date_from' => '2026-10-12',
+                'date_to' => '2026-10-12',
+                'employee_id' => $employee->id,
+            ]))
+            ->assertOk()
+            ->assertSee('07:00:00 PM')
+            ->assertDontSee('Pending');
     }
 
     public function test_regular_punches_do_not_show_overtime_approval_fields(): void

@@ -372,6 +372,8 @@ class AttendanceController extends Controller
                 $attendance = $attendanceByEmployeeAndDate->get(
                     $firstLog->employee_id.'|'.$firstLog->occurred_at->toDateString()
                 );
+                $firstOvertimeIn = $logs->firstWhere('status_code', '4');
+                $lastOvertimeOut = $logs->where('status_code', '5')->last();
 
                 foreach ($logs as $log) {
                     if ((string) $log->status_code === '4') {
@@ -390,19 +392,17 @@ class AttendanceController extends Controller
                     'employee' => $firstLog->employee,
                     'employee_id' => $firstLog->employee?->employee_id,
                     'date' => $firstLog->occurred_at->toDateString(),
-                    'overtime_in' => $logs
-                        ->where('status_code', '4')
-                        ->map(fn ($log) => $log->occurred_at->format('h:i:s A'))
-                        ->implode(', '),
-                    'overtime_out' => $logs
-                        ->where('status_code', '5')
-                        ->map(fn ($log) => $log->occurred_at->format('h:i:s A'))
-                        ->implode(', '),
+                    'overtime_in' => $firstOvertimeIn?->occurred_at?->format('h:i:s A'),
+                    'overtime_out' => $lastOvertimeOut?->occurred_at?->format('h:i:s A'),
                     'overtime_duration' => $hasCompleteOvertimePair
                         ? sprintf('%d.%02d', intdiv($overtimeMinutes, 60), $overtimeMinutes % 60)
                         : null,
-                    'hr_approval' => $attendance?->overtimeHrApprovalLabel() ?? 'Pending',
-                    'admin_approval' => $attendance?->overtimeAdminApprovalLabel() ?? 'Pending',
+                    'hr_approval' => $hasCompleteOvertimePair
+                        ? ($attendance?->overtimeHrApprovalLabel() ?? 'Pending')
+                        : '',
+                    'admin_approval' => $hasCompleteOvertimePair
+                        ? ($attendance?->overtimeAdminApprovalLabel() ?? 'Pending')
+                        : '',
                 ];
             })
             ->values();
