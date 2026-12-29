@@ -168,6 +168,11 @@ class ZktecoAttendanceService
                     $checkInSource = $source;
                 }
             } else {
+                if ($isCheckout && $attendance->check_in_time === $time && $checkInSource === $source) {
+                    $attendance->check_in_time = null;
+                    $checkInSource = null;
+                }
+
                 if (! $isCheckout && (empty($attendance->check_in_time) || $time < $attendance->check_in_time)) {
                     $attendance->check_in_time = $time;
                     $checkInSource = $source;

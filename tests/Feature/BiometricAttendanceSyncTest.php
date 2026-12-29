@@ -268,7 +268,48 @@ class BiometricAttendanceSyncTest extends TestCase
         $this->assertSame('2026-07-08', $attendance->check_out_date->toDateString());
     }
 
-    public function test_shared_sync_reprocesses_morning_checkout_only_record_as_checkout(): void
+    public function test_adms_replay_clears_a_stale_checkin_matching_the_checkout_punch(): void
+    {
+        $employee = Employee::create([
+            'user_id' => User::factory()->create()->id,
+            'employee_id' => 'EMP-ADMS-STALE-CHECKIN',
+            'first_name' => 'Stale',
+            'last_name' => 'Checkin',
+            'email' => 'stale-checkin@example.test',
+            'joining_date' => '2026-01-01',
+            'biometric_id' => '54329',
+        ]);
+        $device = BiometricDevice::create([
+            'name' => 'Test device',
+            'serial_number' => 'STALE-CHECKIN-DEVICE',
+            'sync_mode' => 'push',
+        ]);
+        Attendance::create([
+            'employee_id' => $employee->id,
+            'attendance_date' => '2026-07-08',
+            'check_in_time' => '08:15:11',
+            'status' => 'Present',
+            'source' => $device->name,
+        ]);
+
+        $this->call(
+            'POST',
+            '/iclock/cdata?SN=STALE-CHECKIN-DEVICE&table=ATTLOG',
+            server: ['CONTENT_TYPE' => 'text/plain'],
+            content: "54329\t2026-07-08 08:15:11\t1\t1\t1\t0"
+        )->assertOk();
+
+        $attendance = Attendance::query()
+            ->where('employee_id', $employee->id)
+            ->whereDate('attendance_date', '2026-07-08')
+            ->firstOrFail();
+
+        $this->assertNull($attendance->check_in_time);
+        $this->assertSame('08:15:11', $attendance->check_out_time);
+        $this->assertSame('Undertime', $attendance->status);
+    }
+
+    public function test_shared_sync_clears_a_stale_checkin_matching_the_checkout_punch(): void
     {
         $employee = Employee::create([
             'user_id' => User::factory()->create()->id,
@@ -287,6 +328,7 @@ class BiometricAttendanceSyncTest extends TestCase
         Attendance::create([
             'employee_id' => $employee->id,
             'attendance_date' => '2026-07-09',
+            'check_in_time' => '07:10:30',
             'check_out_date' => '2026-07-09',
             'check_out_time' => '07:10:30',
             'status' => 'Undertime',

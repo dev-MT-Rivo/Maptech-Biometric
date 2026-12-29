@@ -294,6 +294,10 @@ class IclockController extends Controller
                 }
             } else {
                 if ($isCheckout) {
+                    if ($attendance->check_in_time === $time) {
+                        $attendance->check_in_time = null;
+                    }
+
                     if (empty($attendance->check_out_time) || $time > $attendance->check_out_time) {
                         $attendance->check_out_time = $time;
                     }
