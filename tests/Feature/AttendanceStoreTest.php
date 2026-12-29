@@ -284,7 +284,7 @@ class AttendanceStoreTest extends TestCase
             ->assertSee('12:00:00 PM');
     }
 
-    public function test_manual_attendance_applies_late_and_undertime_cutoffs(): void
+    public function test_manual_attendance_applies_status_and_duration_cutoffs(): void
     {
         $role = Role::create([
             'name' => 'Super Admin',
@@ -301,13 +301,13 @@ class AttendanceStoreTest extends TestCase
         ]);
 
         foreach ([
-            ['2026-10-12', '08:00:59', '17:00:00', null, 'Present'],
-            ['2026-10-13', '08:01:00', '17:00:00', null, 'Late'],
-            ['2026-10-14', '08:15:59', '17:00:00', null, 'Late'],
-            ['2026-10-15', '08:16:00', '17:00:00', null, 'Undertime'],
+            ['2026-10-12', '08:14:59', '17:00:00', null, 'Present'],
+            ['2026-10-13', '08:15:00', '17:00:00', null, 'Present'],
+            ['2026-10-14', '08:16:00', '17:00:00', null, 'Present'],
+            ['2026-10-15', '08:16:01', '17:00:00', null, 'Late'],
             ['2026-10-16', '08:00:00', '16:59:59', null, 'Undertime'],
-            ['2026-10-17', '08:15:00', '16:59:59', null, 'Undertime'],
-            ['2026-10-18', '08:10:00', '08:00:00', '2026-10-19', 'Late'],
+            ['2026-10-17', '08:15:00', '16:00:00', null, 'Undertime'],
+            ['2026-10-18', '08:10:00', '08:00:00', '2026-10-19', 'Present'],
         ] as [$date, $checkIn, $checkOut, $checkOutDate, $expectedStatus]) {
             $this->actingAs($user)->post(route('admin.attendance.store'), [
                 'employee_id' => $employee->id,
@@ -323,6 +323,17 @@ class AttendanceStoreTest extends TestCase
                 'attendance_date' => $date . ' 00:00:00',
                 'status' => $expectedStatus,
             ]);
+
+            $attendance = Attendance::query()
+                ->where('employee_id', $employee->id)
+                ->whereDate('attendance_date', $date)
+                ->firstOrFail();
+
+            if ($date === '2026-10-13') {
+                $this->assertSame('0.00', $attendance->lateUndertimeDuration());
+            } elseif ($date === '2026-10-17') {
+                $this->assertSame('1.00', $attendance->lateUndertimeDuration());
+            }
         }
     }
 
@@ -353,9 +364,9 @@ class AttendanceStoreTest extends TestCase
         $gracePeriodCheckIn = Attendance::create([
             'employee_id' => $employee->id,
             'attendance_date' => '2026-10-21',
-            'check_in_time' => '08:15:59',
+            'check_in_time' => '08:16:00',
             'check_out_time' => '17:00:00',
-            'status' => 'Late',
+            'status' => 'Undertime',
         ]);
         $manualHalfDay = Attendance::create([
             'employee_id' => $employee->id,
@@ -372,14 +383,14 @@ class AttendanceStoreTest extends TestCase
             'status' => 'Half Day',
         ]);
 
-        $migration = require database_path('migrations/2026_12_18_170000_reclassify_attendance_statuses_for_updated_cutoffs.php');
+        $migration = require database_path('migrations/2026_12_29_085500_reclassify_attendance_status_cutoffs.php');
         $migration->up();
 
-        $this->assertSame('Undertime', $lateCheckIn->fresh()->status);
+        $this->assertSame('Late', $lateCheckIn->fresh()->status);
         $this->assertSame('Undertime', $earlyCheckout->fresh()->status);
-        $this->assertSame('Late', $gracePeriodCheckIn->fresh()->status);
+        $this->assertSame('Present', $gracePeriodCheckIn->fresh()->status);
         $this->assertSame('Half Day', $manualHalfDay->fresh()->status);
-        $this->assertSame('Undertime', $previouslyAutomaticHalfDay->fresh()->status);
+        $this->assertSame('Half Day', $previouslyAutomaticHalfDay->fresh()->status);
     }
 
     public function test_overnight_shift_prevents_absence_reconciliation_on_checkout_date(): void

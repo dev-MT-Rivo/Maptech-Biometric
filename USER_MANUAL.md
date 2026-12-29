@@ -208,7 +208,9 @@ There are three attendance views:
 - view each employee shift's check-in and check-out dates and times
 - add a separate manual attendance record for each shift
 - enter check-in and check-out times to second precision
-- check-ins after 8:15 AM are automatically marked Late; same-day check-outs before 4:00 PM are marked Undertime
+- check-ins through 8:16 AM are marked Present; check-ins after 8:16 AM are marked Late
+- same-day check-outs before 5:00 PM are marked Undertime
+- the No. of Hours Undertime value counts late minutes from 8:01 AM only when check-in is after 8:15 AM; check-ins at or before 8:15 AM contribute zero late minutes. Same-day early-checkout minutes are still counted. The total is divided by 60 and displayed as decimal hours to two places; this calculation does not change the Status column
 - set a later check-out date for overnight shifts; leave it blank for same-day check-out
 
 2. HR Attendance View (Admin > Attendance HR)

@@ -238,7 +238,7 @@ class HrAdminDtrAccessTest extends TestCase
             ->assertDontSee('Admin:');
     }
 
-    public function test_dtr_shows_late_and_undertime_duration_in_hours_and_minutes(): void
+    public function test_dtr_shows_late_and_undertime_duration_as_decimal_hours(): void
     {
         $role = Role::create(['name' => 'HR Admin', 'permissions' => []]);
         $user = User::factory()->create(['role_id' => $role->id]);
@@ -277,7 +277,7 @@ class HrAdminDtrAccessTest extends TestCase
             'source' => 'Test',
         ]);
 
-        $this->assertSame('1.30', $lateAndUndertime->lateUndertimeDuration());
+        $this->assertSame('1.50', $lateAndUndertime->lateUndertimeDuration());
         $this->assertSame('0.00', $overnightCheckout->lateUndertimeDuration());
 
         $filters = [
@@ -289,14 +289,14 @@ class HrAdminDtrAccessTest extends TestCase
             ->get(route('admin.attendance.hr-admin', $filters))
             ->assertOk()
             ->assertSee('No. of Hours Undertime')
-            ->assertSee('1.30')
+            ->assertSee('1.50')
             ->assertSee('0.00');
 
         $this->actingAs($user)
             ->get(route('admin.attendance.receipt', array_merge($filters, ['scope' => 'all'])))
             ->assertOk()
             ->assertSee('No. of Hours Undertime')
-            ->assertSee('1.30')
+            ->assertSee('1.50')
             ->assertSee('0.00');
 
         $superAdminRole = Role::create(['name' => 'Super Admin', 'permissions' => []]);
@@ -305,7 +305,7 @@ class HrAdminDtrAccessTest extends TestCase
             ->get(route('admin.attendance.index', ['date' => '2026-10-12']))
             ->assertOk()
             ->assertSee('No. of Hours Undertime')
-            ->assertSee('1.30')
+            ->assertSee('1.50')
             ->assertSee('0.00');
     }
 

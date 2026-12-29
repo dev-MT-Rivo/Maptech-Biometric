@@ -227,7 +227,7 @@ class BiometricAttendanceSyncTest extends TestCase
         $this->assertSame('17:00:00', $attendance->check_out_time);
     }
 
-    public function test_adms_treats_morning_checkout_events_as_checkins_and_keeps_later_checkout(): void
+    public function test_adms_records_morning_checkout_without_replacing_existing_checkin(): void
     {
         $employee = Employee::create([
             'user_id' => User::factory()->create()->id,
@@ -246,9 +246,8 @@ class BiometricAttendanceSyncTest extends TestCase
         Attendance::create([
             'employee_id' => $employee->id,
             'attendance_date' => '2026-07-08',
-            'check_out_date' => '2026-07-08',
-            'check_out_time' => '07:10:30',
-            'status' => 'Undertime',
+            'check_in_time' => '07:26:52',
+            'status' => 'Present',
             'source' => $device->name,
         ]);
 
@@ -256,11 +255,7 @@ class BiometricAttendanceSyncTest extends TestCase
             'POST',
             '/iclock/cdata?SN=MORNING-PUNCH-DEVICE&table=ATTLOG',
             server: ['CONTENT_TYPE' => 'text/plain'],
-            content: implode("\r\n", [
-                "54326\t2026-07-08 07:10:30\t1\t1\t1\t0",
-                "54326\t2026-07-08 08:14:00\t1\t1\t1\t0",
-                "54326\t2026-07-08 17:00:00\t1\t1\t1\t0",
-            ])
+            content: "54326\t2026-07-08 08:14:00\t1\t1\t1\t0"
         )->assertOk();
 
         $attendance = Attendance::query()
@@ -268,12 +263,12 @@ class BiometricAttendanceSyncTest extends TestCase
             ->whereDate('attendance_date', '2026-07-08')
             ->firstOrFail();
 
-        $this->assertSame('07:10:30', $attendance->check_in_time);
-        $this->assertSame('17:00:00', $attendance->check_out_time);
+        $this->assertSame('07:26:52', $attendance->check_in_time);
+        $this->assertSame('08:14:00', $attendance->check_out_time);
         $this->assertSame('2026-07-08', $attendance->check_out_date->toDateString());
     }
 
-    public function test_shared_sync_reprocesses_morning_checkout_only_record_as_checkin(): void
+    public function test_shared_sync_reprocesses_morning_checkout_only_record_as_checkout(): void
     {
         $employee = Employee::create([
             'user_id' => User::factory()->create()->id,
@@ -309,10 +304,9 @@ class BiometricAttendanceSyncTest extends TestCase
             ->whereDate('attendance_date', '2026-07-09')
             ->firstOrFail();
 
-        $this->assertSame('07:10:30', $attendance->check_in_time);
-        $this->assertNull($attendance->check_out_time);
-        $this->assertNull($attendance->check_out_date);
-        $this->assertSame('Present', $attendance->status);
+        $this->assertNull($attendance->check_in_time);
+        $this->assertSame('07:10:30', $attendance->check_out_time);
+        $this->assertSame('2026-07-09', $attendance->check_out_date->toDateString());
     }
 
     public function test_migration_repairs_existing_zkteco_morning_checkout_only_records(): void

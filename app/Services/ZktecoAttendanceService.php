@@ -104,8 +104,7 @@ class ZktecoAttendanceService
             $date = $timestamp->toDateString();
             $time = $timestamp->format('H:i:s');
             $status = $this->resolveStatus($log, $time);
-            $isMorningCheckIn = $this->isCheckoutLog($log) && self::isMorningCheckInTime($time);
-            $isCheckout = $this->isCheckoutLog($log) && ! $isMorningCheckIn;
+            $isCheckout = $this->isCheckoutLog($log);
 
             if (! $isCheckout) {
                 $this->detachMisdatedCheckout($employee, $source, $timestamp, $biometricSources);
@@ -158,16 +157,6 @@ class ZktecoAttendanceService
             }
 
             [$checkInSource, $checkOutSource] = $this->resolvePunchSources($attendance, $biometricSources);
-
-            if (
-                $isMorningCheckIn
-                && $attendance->check_out_time
-                && $attendance->check_out_time < '13:00:00'
-            ) {
-                $attendance->check_out_time = null;
-                $attendance->check_out_date = null;
-                $checkOutSource = null;
-            }
 
             if (! $attendance->exists) {
                 $attendance->check_in_time = $isCheckout ? null : $time;
@@ -311,11 +300,6 @@ class ZktecoAttendanceService
         }
 
         return $checkInSource ?? $checkOutSource;
-    }
-
-    public static function isMorningCheckInTime(string $time): bool
-    {
-        return $time >= '05:00:00' && $time < '13:00:00';
     }
 
     protected function normalizeLogs(array $logs): array

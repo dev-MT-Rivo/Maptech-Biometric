@@ -80,7 +80,9 @@ For the HR DTR and printable report, the application adds display-only rows for 
 
 Status calculations are implemented in `app/Models/Attendance.php` and used by the device processing code:
 
-- A check-in at or after 08:16 is Late.
+- A check-in through 08:16:00 is Present; a check-in after 08:16:00 is Late.
+- A same-day checkout before 17:00 is Undertime; an overnight checkout is not classified as same-day undertime.
+- DTR late/undertime duration counts late minutes from 08:01 only when check-in is after 08:15; check-ins at or before 08:15 contribute zero late minutes. Same-day early-checkout minutes are still counted. The total is divided by 60 and displayed as decimal hours to two places. This calculation does not affect the attendance status.
 - A check-in at or after 13:00 is Half Day.
 - A checkout from 17:01 through 23:59 is treated as overtime, unless excluded by the record's status or rejected overtime decision.
 - Overtime uses two approval stages: HR Admin reviews first, then Super Admin can make the final decision only after HR approval. Each stage records its reviewer, timestamp, and reason.

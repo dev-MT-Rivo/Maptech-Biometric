@@ -13,7 +13,7 @@ class EmployeeAttendancePrintTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_employee_attendance_shows_late_and_undertime_duration_as_hours_and_minutes(): void
+    public function test_employee_attendance_shows_late_and_undertime_duration_as_decimal_hours(): void
     {
         $role = Role::create(['name' => 'Employee', 'permissions' => []]);
         $user = User::factory()->create(['role_id' => $role->id]);
@@ -41,7 +41,7 @@ class EmployeeAttendancePrintTest extends TestCase
             ]))
             ->assertOk()
             ->assertSee('No. of Hours Undertime')
-            ->assertSee('1.30');
+            ->assertSee('1.50');
     }
 
     public function test_employee_attendance_print_styles_fit_the_report_to_a_landscape_page(): void

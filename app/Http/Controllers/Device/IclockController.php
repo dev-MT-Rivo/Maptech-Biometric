@@ -266,9 +266,7 @@ class IclockController extends Controller
                 ->where('source', $device->name)
                 ->first();
 
-            $isMorningCheckIn = $status === 1
-                && ZktecoAttendanceService::isMorningCheckInTime($time);
-            $isCheckout = $status === 1 && ! $isMorningCheckIn;
+            $isCheckout = $status === 1;
 
             if (! $isCheckout) {
                 $attendanceService->detachMisdatedCheckout($employee, $device->name, $ts);
@@ -279,15 +277,6 @@ class IclockController extends Controller
                     'employee_id'     => $employee->id,
                     'attendance_date' => $date,
                 ]);
-            }
-
-            if (
-                $isMorningCheckIn
-                && $attendance->check_out_time
-                && $attendance->check_out_time < '13:00:00'
-            ) {
-                $attendance->check_out_time = null;
-                $attendance->check_out_date = null;
             }
 
             if (! $attendance->exists) {
